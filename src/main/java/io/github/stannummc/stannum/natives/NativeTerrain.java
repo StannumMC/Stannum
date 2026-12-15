@@ -24,8 +24,24 @@ public final class NativeTerrain {
     private static final int MAX_QUADS = 65_536;
     private static final int MAX_DIRECT_QUADS_U16 = 16_384;
     private static final int MAX_DIRECT_QUADS_U32 = 262_144;
+    private static final int[] EXPECTED_WORD_LENGTH = new int[9];
+    private static final long[] RUN_HEAVY_MASK = new long[9];
+    private static final long[] RUN_HEAVY_USED = new long[9];
+    private static final long[] RUN_HEAVY_REPEAT = new long[9];
     private static final ThreadLocal<Section> SECTIONS = ThreadLocal.withInitial(Section::new);
     private static final ThreadLocal<Sort> SORTS = ThreadLocal.withInitial(Sort::new);
+
+    static {
+        for (int bits = 4; bits <= 8; bits++) {
+            int entries = 64 / bits;
+            long mask = (1L << bits) - 1L;
+            long used = -1L >>> (64 - bits * entries);
+            EXPECTED_WORD_LENGTH[bits] = (SECTION_SIZE + entries - 1) / entries;
+            RUN_HEAVY_MASK[bits] = mask;
+            RUN_HEAVY_USED[bits] = used;
+            RUN_HEAVY_REPEAT[bits] = Long.divideUnsigned(used, mask);
+        }
+    }
 
     private NativeTerrain() {}
 
@@ -112,7 +128,7 @@ public final class NativeTerrain {
         }
         int bits = storage.m_144604_();
         long[] words = storage.m_13513_();
-        if (bits < 4 || bits > 8 || words.length != (SECTION_SIZE + 64 / bits - 1) / (64 / bits)) {
+        if (bits < 4 || bits > 8 || words.length != EXPECTED_WORD_LENGTH[bits]) {
             return false;
         }
         boolean useRuns = NativeKernels.available(NativeKernels.Kernel.MESH) && looksRunHeavy(words, bits);
@@ -184,10 +200,9 @@ public final class NativeTerrain {
     }
 
     private static boolean looksRunHeavy(long[] words, int bits) {
-        int entries = 64 / bits;
-        long mask = (1L << bits) - 1;
-        long used = -1L >>> (64 - bits * entries);
-        long repeat = Long.divideUnsigned(used, mask);
+        long mask = RUN_HEAVY_MASK[bits];
+        long used = RUN_HEAVY_USED[bits];
+        long repeat = RUN_HEAVY_REPEAT[bits];
         int uniform = 0;
         for (int i = 0; i < 16; i++) {
             long word = words[(i * words.length) >>> 4];

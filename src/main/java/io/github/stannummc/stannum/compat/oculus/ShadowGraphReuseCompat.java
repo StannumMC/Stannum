@@ -136,6 +136,9 @@ public final class ShadowGraphReuseCompat {
         float sunX;
         float sunY;
         float sunZ;
+        float rawSunX = Float.NaN;
+        float rawSunY = Float.NaN;
+        float rawSunZ = Float.NaN;
         int reusedFrames;
 
         public void invalidate() {
@@ -143,6 +146,9 @@ public final class ShadowGraphReuseCompat {
             this.world = null;
             this.shadowRenderLists = null;
             this.frustumClass = null;
+            this.rawSunX = Float.NaN;
+            this.rawSunY = Float.NaN;
+            this.rawSunZ = Float.NaN;
             this.reusedFrames = 0;
         }
     }
@@ -222,14 +228,20 @@ public final class ShadowGraphReuseCompat {
             // Do NOT invalidate merely because background rebuildLists is non-empty: queued async builds
             // have not changed visible geometry yet; epoch bumps immediately once upload/add/remove completes.
             if (world == null || camera == null || viewport == null || shadowRenderLists == null
+                    || state.world != world
                     || state.shadowRenderLists != shadowRenderLists
                     || state.spectator != spectator
                     || FlawlessFrames.isActive()) {
                 state.invalidate();
                 return false;
             }
-            return IrisBridge.tryReuse(state, world, shadowRenderLists, spectator,
-                    renderDistance, camera, viewport, epoch, MAX_CONSECUTIVE_REUSES);
+            // Cheap O(1) miss fast-fail before touching IrisBridge (avoids work during post-join epoch churn).
+            if (state.reusedFrames >= MAX_CONSECUTIVE_REUSES
+                    || state.epoch != epoch
+                    || state.renderDistance != renderDistance) {
+                return false;
+            }
+            return IrisBridge.tryReuse(state, renderDistance, camera, viewport, MAX_CONSECUTIVE_REUSES);
         } catch (Throwable failure) {
             runtimeTripped = true;
             state.invalidate();
@@ -360,10 +372,16 @@ public final class ShadowGraphReuseCompat {
 
     /** Uses the actual box that rejects distant sections in this frustum. */
     public static double effectiveShadowDistanceBlocks(Snapshot current) {
+        return effectiveShadowDistanceBlocks(
+                current.frustumKind(), current.renderDistance(),
+                current.primaryMaxDist(), current.secondaryMaxDist());
+    }
+
+    static double effectiveShadowDistanceBlocks(
+            int frustumKind, int renderDistance, double primaryMaxDist, double secondaryMaxDist) {
         // Reversed frustums use the primary box for early acceptance, not for distance culling.
-        double box = current.frustumKind() == FRUSTUM_REVERSED
-                ? current.secondaryMaxDist() : current.primaryMaxDist();
-        double terrain = Math.max(32.0D, current.renderDistance() * 16.0D);
+        double box = frustumKind == FRUSTUM_REVERSED ? secondaryMaxDist : primaryMaxDist;
+        double terrain = Math.max(32.0D, renderDistance * 16.0D);
         return box >= 0.0D ? Math.max(32.0D, Math.min(terrain, box)) : terrain;
     }
 
@@ -400,6 +418,9 @@ public final class ShadowGraphReuseCompat {
         state.sunX = snap.sunX();
         state.sunY = snap.sunY();
         state.sunZ = snap.sunZ();
+        state.rawSunX = Float.NaN;
+        state.rawSunY = Float.NaN;
+        state.rawSunZ = Float.NaN;
         state.reusedFrames = 0;
         state.valid = true;
     }
@@ -519,24 +540,182 @@ public final class ShadowGraphReuseCompat {
     /**
      * Separate nested class holding all direct Iris/Oculus references so {@link ShadowGraphReuseCompat}
      * never triggers Iris class loading when Oculus/Mekalus is absent.
+     *
+     * <p>Zero-allocation hot path: compares and records directly against {@link ManagerState} without
+     * allocating per-frame {@link Snapshot} records, matching {@link #canReuse} semantics bit-for-bit.
      */
     private static final class IrisBridge {
         static boolean tryReuse(
                 ManagerState state,
-                ClientLevel world,
-                SortedRenderLists shadowRenderLists,
-                boolean spectator,
                 int renderDistance,
                 Camera camera,
                 Viewport viewport,
-                long epoch,
                 int maxReuses) {
-            Snapshot current = capture(world, shadowRenderLists, spectator, renderDistance, camera, viewport, epoch);
-            if (current == null) {
+            Frustum frustum = ShadowRenderer.FRUSTUM;
+            if (frustum == null) {
                 state.invalidate();
                 return false;
             }
-            return canReuse(state, current, maxReuses);
+            if (state.shadowRenderDistance != ShadowRenderer.renderDistance) {
+                return false;
+            }
+            int irisDist = IrisVideoSettings.getOverriddenShadowDistance(IrisVideoSettings.shadowDistance);
+            if (state.irisShadowDistance != irisDist) {
+                return false;
+            }
+            Class<?> frustumClass = frustum.getClass();
+            if (state.frustumClass != frustumClass) {
+                return false;
+            }
+
+            int kind = state.frustumKind;
+            double primaryMaxDist = -1.0D;
+            double secondaryMaxDist = -1.0D;
+            Vector3f light = null;
+
+            if (kind == FRUSTUM_ADVANCED) {
+                if (frustumClass != AdvancedShadowCullingFrustum.class
+                        || !(frustum instanceof AdvancedFrustumAccess access)) {
+                    state.invalidate();
+                    return false;
+                }
+                primaryMaxDist = readBoxMaxDist(access.stannum$getBoxCuller());
+                if (primaryMaxDist == Double.NEGATIVE_INFINITY) {
+                    state.invalidate();
+                    return false;
+                }
+                light = access.stannum$getShadowLightVector();
+                if (light == null) {
+                    state.invalidate();
+                    return false;
+                }
+            } else if (kind == FRUSTUM_REVERSED) {
+                if (frustumClass != ReversedAdvancedShadowCullingFrustum.class
+                        || !(frustum instanceof AdvancedFrustumAccess access)
+                        || !(frustum instanceof ReversedFrustumAccess rev)) {
+                    state.invalidate();
+                    return false;
+                }
+                primaryMaxDist = readBoxMaxDist(access.stannum$getBoxCuller());
+                secondaryMaxDist = readBoxMaxDist(rev.stannum$getDistanceCuller());
+                if (primaryMaxDist == Double.NEGATIVE_INFINITY || secondaryMaxDist == Double.NEGATIVE_INFINITY) {
+                    state.invalidate();
+                    return false;
+                }
+                light = access.stannum$getShadowLightVector();
+                if (light == null) {
+                    state.invalidate();
+                    return false;
+                }
+            } else if (kind == FRUSTUM_BOX_ONLY) {
+                if (frustumClass != BoxCullingFrustum.class || !(frustum instanceof BoxFrustumAccess access)) {
+                    state.invalidate();
+                    return false;
+                }
+                primaryMaxDist = readBoxMaxDist(access.stannum$getBoxCuller());
+                if (primaryMaxDist == Double.NEGATIVE_INFINITY) {
+                    state.invalidate();
+                    return false;
+                }
+            } else if (kind == FRUSTUM_NON_CULLING) {
+                if (frustumClass != NonCullingFrustum.class) {
+                    state.invalidate();
+                    return false;
+                }
+            } else if (kind == FRUSTUM_CULL_ALL) {
+                if (frustumClass != CullEverythingFrustum.class) {
+                    state.invalidate();
+                    return false;
+                }
+                if (viewport.getTransform() == null || viewport.getChunkCoord() == null) {
+                    state.invalidate();
+                    return false;
+                }
+                state.reusedFrames++;
+                return true;
+            } else {
+                state.invalidate();
+                return false;
+            }
+
+            if (Double.compare(state.primaryMaxDist, primaryMaxDist) != 0
+                    || Double.compare(state.secondaryMaxDist, secondaryMaxDist) != 0) {
+                return false;
+            }
+
+            CameraTransform transform = viewport.getTransform();
+            SectionPos chunkCoord = viewport.getChunkCoord();
+            if (transform == null || chunkCoord == null) {
+                state.invalidate();
+                return false;
+            }
+            if (state.camSecX != chunkCoord.m_123341_()
+                    || state.camSecY != chunkCoord.m_123342_()
+                    || state.camSecZ != chunkCoord.m_123343_()) {
+                return false;
+            }
+
+            double dx = transform.x - state.camX;
+            double dy = transform.y - state.camY;
+            double dz = transform.z - state.camZ;
+            double distSq = dx * dx + dy * dy + dz * dz;
+            if (!(distSq <= MAX_POS_DELTA_SQ)) {
+                return false;
+            }
+            boolean moving = distSq > STILL_POS_DELTA_SQ;
+
+            if (kind == FRUSTUM_ADVANCED || kind == FRUSTUM_REVERSED) {
+                float dYaw = wrapDegreesAbs(camera.m_90590_() - state.camYaw);
+                float dPitch = Math.abs(camera.m_90589_() - state.camPitch);
+                if (!(dYaw <= MAX_ANGLE_DELTA_DEG && dPitch <= MAX_ANGLE_DELTA_DEG)) {
+                    return false;
+                }
+                Matrix4f proj = CapturedRenderingState.INSTANCE.getGbufferProjection();
+                if (proj == null) {
+                    state.invalidate();
+                    return false;
+                }
+                if (!(Math.abs(proj.m00() - state.projM00) <= MAX_PROJ_DELTA
+                        && Math.abs(proj.m11() - state.projM11) <= MAX_PROJ_DELTA
+                        && Math.abs(proj.m22() - state.projM22) <= MAX_PROJ_DELTA
+                        && Math.abs(proj.m32() - state.projM32) <= MAX_PROJ_DELTA)) {
+                    return false;
+                }
+                float lx = light.x();
+                float ly = light.y();
+                float lz = light.z();
+                if (!(lx == state.rawSunX && ly == state.rawSunY && lz == state.rawSunZ)) {
+                    double lenSq = (double) lx * lx + (double) ly * ly + (double) lz * lz;
+                    if (!(lenSq > 1.0E-12D) || !Double.isFinite(lenSq)) {
+                        state.invalidate();
+                        return false;
+                    }
+                    float invLen = (float) (1.0D / Math.sqrt(lenSq));
+                    float sunDot = state.sunX * (lx * invLen)
+                            + state.sunY * (ly * invLen)
+                            + state.sunZ * (lz * invLen);
+                    if (!(sunDot >= MIN_SUN_DOT)) {
+                        return false;
+                    }
+                }
+                double effectiveDist = effectiveShadowDistanceBlocks(
+                        kind, renderDistance, primaryMaxDist, secondaryMaxDist);
+                double camAngleDeg = Math.hypot(dYaw, dPitch);
+                if (camAngleDeg > STILL_ANGLE_DELTA_DEG) {
+                    moving = true;
+                }
+                double boundaryShift = Math.sqrt(distSq) + effectiveDist * Math.toRadians(camAngleDeg);
+                if (!(boundaryShift <= MAX_COMBINED_BOUNDARY_SHIFT)) {
+                    return false;
+                }
+            }
+
+            int effectiveMaxReuses = moving ? Math.min(maxReuses, MOVING_MAX_CONSECUTIVE_REUSES) : maxReuses;
+            if (state.reusedFrames >= effectiveMaxReuses) {
+                return false;
+            }
+            state.reusedFrames++;
+            return true;
         }
 
         static void record(
@@ -548,21 +727,10 @@ public final class ShadowGraphReuseCompat {
                 Camera camera,
                 Viewport viewport,
                 long epoch) {
-            Snapshot snap = capture(world, shadowRenderLists, spectator, renderDistance, camera, viewport, epoch);
-            storeSnapshot(state, snap);
-        }
-
-        private static Snapshot capture(
-                ClientLevel world,
-                SortedRenderLists shadowRenderLists,
-                boolean spectator,
-                int renderDistance,
-                Camera camera,
-                Viewport viewport,
-                long epoch) {
             Frustum frustum = ShadowRenderer.FRUSTUM;
             if (frustum == null) {
-                return null;
+                state.invalidate();
+                return;
             }
             Class<?> frustumClass = frustum.getClass();
             int kind;
@@ -571,6 +739,9 @@ public final class ShadowGraphReuseCompat {
             float sunX = 0.0F;
             float sunY = 0.0F;
             float sunZ = 0.0F;
+            float rawSunX = Float.NaN;
+            float rawSunY = Float.NaN;
+            float rawSunZ = Float.NaN;
             float m00 = 0.0F;
             float m11 = 0.0F;
             float m22 = 0.0F;
@@ -579,29 +750,38 @@ public final class ShadowGraphReuseCompat {
             if (frustumClass == AdvancedShadowCullingFrustum.class) {
                 kind = FRUSTUM_ADVANCED;
                 if (!(frustum instanceof AdvancedFrustumAccess access)) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 primaryMaxDist = readBoxMaxDist(access.stannum$getBoxCuller());
                 if (primaryMaxDist == Double.NEGATIVE_INFINITY) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 Vector3f light = access.stannum$getShadowLightVector();
                 if (light == null) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
-                double lenSq = (double) light.x() * light.x()
-                        + (double) light.y() * light.y()
-                        + (double) light.z() * light.z();
+                float lx = light.x();
+                float ly = light.y();
+                float lz = light.z();
+                double lenSq = (double) lx * lx + (double) ly * ly + (double) lz * lz;
                 if (!(lenSq > 1.0E-12D) || !Double.isFinite(lenSq)) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 float invLen = (float) (1.0D / Math.sqrt(lenSq));
-                sunX = light.x() * invLen;
-                sunY = light.y() * invLen;
-                sunZ = light.z() * invLen;
+                rawSunX = lx;
+                rawSunY = ly;
+                rawSunZ = lz;
+                sunX = lx * invLen;
+                sunY = ly * invLen;
+                sunZ = lz * invLen;
                 Matrix4f proj = CapturedRenderingState.INSTANCE.getGbufferProjection();
                 if (proj == null) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 m00 = proj.m00();
                 m11 = proj.m11();
@@ -611,30 +791,39 @@ public final class ShadowGraphReuseCompat {
                 kind = FRUSTUM_REVERSED;
                 if (!(frustum instanceof AdvancedFrustumAccess access)
                         || !(frustum instanceof ReversedFrustumAccess rev)) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 primaryMaxDist = readBoxMaxDist(access.stannum$getBoxCuller());
                 secondaryMaxDist = readBoxMaxDist(rev.stannum$getDistanceCuller());
                 if (primaryMaxDist == Double.NEGATIVE_INFINITY || secondaryMaxDist == Double.NEGATIVE_INFINITY) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 Vector3f light = access.stannum$getShadowLightVector();
                 if (light == null) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
-                double lenSq = (double) light.x() * light.x()
-                        + (double) light.y() * light.y()
-                        + (double) light.z() * light.z();
+                float lx = light.x();
+                float ly = light.y();
+                float lz = light.z();
+                double lenSq = (double) lx * lx + (double) ly * ly + (double) lz * lz;
                 if (!(lenSq > 1.0E-12D) || !Double.isFinite(lenSq)) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 float invLen = (float) (1.0D / Math.sqrt(lenSq));
-                sunX = light.x() * invLen;
-                sunY = light.y() * invLen;
-                sunZ = light.z() * invLen;
+                rawSunX = lx;
+                rawSunY = ly;
+                rawSunZ = lz;
+                sunX = lx * invLen;
+                sunY = ly * invLen;
+                sunZ = lz * invLen;
                 Matrix4f proj = CapturedRenderingState.INSTANCE.getGbufferProjection();
                 if (proj == null) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 m00 = proj.m00();
                 m11 = proj.m11();
@@ -643,57 +832,61 @@ public final class ShadowGraphReuseCompat {
             } else if (frustumClass == BoxCullingFrustum.class) {
                 kind = FRUSTUM_BOX_ONLY;
                 if (!(frustum instanceof BoxFrustumAccess access)) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
                 primaryMaxDist = readBoxMaxDist(access.stannum$getBoxCuller());
                 if (primaryMaxDist == Double.NEGATIVE_INFINITY) {
-                    return null;
+                    state.invalidate();
+                    return;
                 }
             } else if (frustumClass == NonCullingFrustum.class) {
                 kind = FRUSTUM_NON_CULLING;
             } else if (frustumClass == CullEverythingFrustum.class) {
                 kind = FRUSTUM_CULL_ALL;
             } else {
-                return null;
+                state.invalidate();
+                return;
             }
 
             CameraTransform transform = viewport.getTransform();
             SectionPos chunkCoord = viewport.getChunkCoord();
             if (transform == null || chunkCoord == null) {
-                return null;
+                state.invalidate();
+                return;
             }
-            double camX = transform.x;
-            double camY = transform.y;
-            double camZ = transform.z;
-            int irisDist = IrisVideoSettings.getOverriddenShadowDistance(IrisVideoSettings.shadowDistance);
-            return new Snapshot(
-                    world,
-                    shadowRenderLists,
-                    spectator,
-                    renderDistance,
-                    ShadowRenderer.renderDistance,
-                    irisDist,
-                    epoch,
-                    kind,
-                    frustumClass,
-                    primaryMaxDist,
-                    secondaryMaxDist,
-                    chunkCoord.m_123341_(),
-                    chunkCoord.m_123342_(),
-                    chunkCoord.m_123343_(),
-                    camX,
-                    camY,
-                    camZ,
-                    camera.m_90590_(),
-                    camera.m_90589_(),
-                    m00,
-                    m11,
-                    m22,
-                    m32,
-                    sunX,
-                    sunY,
-                    sunZ
-            );
+
+            state.world = world;
+            state.shadowRenderLists = shadowRenderLists;
+            state.spectator = spectator;
+            state.renderDistance = renderDistance;
+            state.shadowRenderDistance = ShadowRenderer.renderDistance;
+            state.irisShadowDistance = IrisVideoSettings.getOverriddenShadowDistance(IrisVideoSettings.shadowDistance);
+            state.epoch = epoch;
+            state.frustumKind = kind;
+            state.frustumClass = frustumClass;
+            state.primaryMaxDist = primaryMaxDist;
+            state.secondaryMaxDist = secondaryMaxDist;
+            state.camSecX = chunkCoord.m_123341_();
+            state.camSecY = chunkCoord.m_123342_();
+            state.camSecZ = chunkCoord.m_123343_();
+            state.camX = transform.x;
+            state.camY = transform.y;
+            state.camZ = transform.z;
+            state.camYaw = camera.m_90590_();
+            state.camPitch = camera.m_90589_();
+            state.projM00 = m00;
+            state.projM11 = m11;
+            state.projM22 = m22;
+            state.projM32 = m32;
+            state.sunX = sunX;
+            state.sunY = sunY;
+            state.sunZ = sunZ;
+            state.rawSunX = rawSunX;
+            state.rawSunY = rawSunY;
+            state.rawSunZ = rawSunZ;
+            state.reusedFrames = 0;
+            state.valid = true;
         }
 
         private static double readBoxMaxDist(Object boxCuller) {

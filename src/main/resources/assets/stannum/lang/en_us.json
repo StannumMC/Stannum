@@ -7,5 +7,7 @@
   "stannum.status.budgets": "Initial GPU reserve %s%% · TacZ audio cache %s MiB",
   "stannum.status.engine": "Mod Engine: Auto-Detected %s/%s Target Mods · %s Mixins Active (%s Mod Modules)",
   "stannum.warning.header": "[Stannum] %s optimizations encountered a problem and fell back. See latest.log for details.",
-  "stannum.warning.entry": "• %s (%s)"
+  "stannum.warning.entry": "• %s (%s)",
+  "stannum.warning.native_policy_blocked.title": "[Stannum] Native accelerator (velox.dll) was blocked by Windows Application Control; automatically switched to pure-Java optimization mode (safe to play).",
+  "stannum.warning.native_policy_blocked.tip": "• Do not disable Windows Smart App Control. To hide this notice, add -Dstannum.native=false to your JVM arguments or use the pure-Java build."
 }

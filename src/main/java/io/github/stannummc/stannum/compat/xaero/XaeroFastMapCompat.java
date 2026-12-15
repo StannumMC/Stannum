@@ -18,8 +18,8 @@ import java.util.Arrays;
  * <ol>
  *   <li>An idle texture check in {@code MapProcessor.onRenderProcess}, and adaptive pacing for
  *       unbudgeted {@code LeafRegionTexture.preUpload} ({@code MapTileChunk.updateBuffers}) bursts
- *       during active movement or heavy frames (full unlimited throughput while standing still or
- *       viewing a screen such as {@code GuiMap}).</li>
+ *       during active camera movement or rotation (full unlimited throughput while standing still
+ *       or viewing a screen such as {@code GuiMap}, even under shader frame times).</li>
  *   <li>Zero-allocation identity cache for {@code BiomeColorCalculator.getBiomeColor}
  *       {@code Registry.get(ResourceKey<Biome>)} lookups (eliminating {@code HashMap.hash} /
  *       {@code ResourceKey.equals} / {@code TreeNode.getTreeNode} inside pixel blend loops).</li>
@@ -152,7 +152,9 @@ public final class XaeroFastMapCompat {
 
         boolean heavyFrame = deltaNs >= HEAVY_FRAME_NS || emaFrameNs >= HEAVY_FRAME_NS;
         boolean moving = movingCooldownFrames > 0;
-        pacingActive = moving || heavyFrame;
+        // Only pace during actual camera movement/rotation: steady shader or world-join frames while
+        // standing still must keep full unlimited drain throughput so post-join FPS stabilizes rapidly.
+        pacingActive = moving;
         if (!pacingActive) {
             maxBufferUpdatesThisFrame = Integer.MAX_VALUE;
         } else {

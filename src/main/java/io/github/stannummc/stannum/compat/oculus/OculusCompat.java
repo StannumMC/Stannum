@@ -110,10 +110,14 @@ public final class OculusCompat {
         try {
             return IrisApiBridge.isShaderPackInUse();
         } catch (Throwable failure) {
-            irisApiTripped = true;
-            OptimizationWarnings.fallback("oculusShaderState", "IrisApi.isShaderPackInUse", failure);
-            return false;
+            return handleIrisApiFailure(failure);
         }
+    }
+
+    private static boolean handleIrisApiFailure(Throwable failure) {
+        irisApiTripped = true;
+        OptimizationWarnings.fallback("oculusShaderState", "IrisApi.isShaderPackInUse", failure);
+        return false;
     }
 
     public static boolean isShaderEntityDirectAvailable() {

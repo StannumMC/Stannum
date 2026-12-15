@@ -37,7 +37,7 @@ public final class PackedTacZGeometry {
     private static final int MIN_ARENA_SHADER_VERTICES = Integer.getInteger(
             "stannum.taczNativeArenaMinShaderVertices", 24);
     private static final int MIN_ARENA_VANILLA_VERTICES = Integer.getInteger(
-            "stannum.taczNativeArenaMinVanillaVertices", 24);
+            "stannum.taczNativeArenaMinVanillaVertices", 48);
     private static final int MAX_ARENA_CACHE_ENTRIES = 16_384;
     private static final boolean SHARE_CORNERS = Boolean.parseBoolean(
             System.getProperty("stannum.taczSharedCorners", "true"));

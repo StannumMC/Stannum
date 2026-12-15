@@ -11,11 +11,20 @@ public final class OptimizationWarnings {
     private static final Logger LOGGER = LogManager.getLogger("Stannum/Compatibility");
     private static volatile List<Notice> notices = List.of();
 
-    public record Notice(String optimization, String errorType) {}
+    public record Notice(String optimization, String errorType, String hintKey) {
+        public Notice(String optimization, String errorType) {
+            this(optimization, errorType, null);
+        }
+    }
 
     private OptimizationWarnings() {}
 
     public static void fallback(String optimization, String target, Throwable failure) {
+        fallback(optimization, target, failure, null, null);
+    }
+
+    public static void fallback(String optimization, String target, Throwable failure,
+                                String hintKey, String friendlyLogMessage) {
         synchronized (OptimizationWarnings.class) {
             for (Notice notice : notices) {
                 if (notice.optimization().equals(optimization)) {
@@ -23,10 +32,14 @@ public final class OptimizationWarnings {
                 }
             }
             var updated = new ArrayList<>(notices);
-            updated.add(new Notice(optimization, failure.getClass().getSimpleName()));
+            updated.add(new Notice(optimization, failure.getClass().getSimpleName(), hintKey));
             notices = List.copyOf(updated);
         }
-        LOGGER.warn("Optimization {} fell back to original behavior for {}", optimization, target, failure);
+        if (friendlyLogMessage != null && !friendlyLogMessage.isEmpty()) {
+            LOGGER.warn("{} ({})", friendlyLogMessage, target, failure);
+        } else {
+            LOGGER.warn("Optimization {} fell back to original behavior for {}", optimization, target, failure);
+        }
     }
 
     public static List<Notice> snapshot() {

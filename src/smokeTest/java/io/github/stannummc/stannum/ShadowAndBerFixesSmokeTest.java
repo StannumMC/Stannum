@@ -254,6 +254,9 @@ public final class ShadowAndBerFixesSmokeTest {
                         "(Lme/jellysquid/mods/sodium/client/gl/device/CommandList;)V");
                 assertTrue(writesField(regionDelete, "stannum$shadowRenderList"),
                         "RenderRegion.delete must clear stannum$shadowRenderList");
+                assertTrue(findMethod(region, "stannum$initShadowRenderList",
+                                "()Lme/jellysquid/mods/sodium/client/render/chunk/lists/ChunkRenderList;") != null,
+                        "RenderRegion must out-of-line lazy shadow ChunkRenderList allocation for inlining");
                 verifyWritable(region, loader, computeOnly);
 
                 // 2. RenderSectionManager (with Mekalus's merged shadowRenderLists field)
@@ -1239,23 +1242,41 @@ public final class ShadowAndBerFixesSmokeTest {
         XaeroFastMapCompat.LeafTextureAccess readyUploadLeaf = () -> 1;
         XaeroFastMapCompat.LeafTextureAccess dirtyBufLeaf = () -> 2;
 
-        // 2a. Standing still on fast 8ms frames -> pacing OFF, unlimited buffer updates, full 43480L budget!
+        // 2a. Standing still on fast 8ms frames -> pacing OFF, unlimited buffer updates, full 86960L budget!
         XaeroFastMapCompat.clearCachesForTesting();
         long ns = 1_000_000_000L;
         XaeroFastMapCompat.beginRenderProcessForTesting(ns, false, false);
         ns += 8_000_000L;
         XaeroFastMapCompat.beginRenderProcessForTesting(ns, false, false);
         assertFalse(XaeroFastMapCompat.isPacingActive(), "Standing still on light frames must not activate pacing");
+        assertTrue(XaeroCaveStabilizer.DEFAULT_RENDER_BUDGET_NS_PER_MS == XaeroCaveStabilizer.UPSTREAM_RENDER_BUDGET_NS_PER_MS,
+                "Standing-still default surface budget must match upstream 86960L");
         assertTrue(XaeroCaveStabilizer.renderBudgetNsPerMs() == XaeroCaveStabilizer.DEFAULT_RENDER_BUDGET_NS_PER_MS,
-                "Standing still must keep full 43480L surface budget");
+                "Standing still must keep full 86960L surface budget");
         assertFalse(XaeroFastMapCompat.needsUploadWork(idleLeaf), "Idle leaf must still be skipped");
         for (int i = 0; i < 8; i++) {
             assertTrue(XaeroFastMapCompat.needsUploadWork(dirtyBufLeaf),
                     "Standing still must allow unlimited buffer updates (leaf #" + i + ")");
         }
 
-        // 2b. Moving on fast 8ms frames -> pacing ON, cap 2 buffer updates/frame, 24000L surface budget,
+        // 2b. Heavy frame (>= 14ms) while standing still (e.g. shaders / post-join settle) ->
+        //     pacing stays OFF so map scan + upload backlog drains at full 86960L speed without dragging stabilization!
+        ns += 18_000_000L;
+        XaeroFastMapCompat.beginRenderProcessForTesting(ns, false, false);
+        assertFalse(XaeroFastMapCompat.isPacingActive(),
+                "Standing still on heavy >= 14ms shader/join frames must not throttle map convergence");
+        assertTrue(XaeroCaveStabilizer.renderBudgetNsPerMs() == XaeroCaveStabilizer.DEFAULT_RENDER_BUDGET_NS_PER_MS,
+                "Standing still on heavy frames must keep full 86960L surface budget");
+        for (int i = 0; i < 6; i++) {
+            assertTrue(XaeroFastMapCompat.needsUploadWork(dirtyBufLeaf),
+                    "Standing still on heavy frames must allow unlimited buffer updates");
+        }
+
+        // 2c. Moving on fast 8ms frames -> pacing ON, cap 2 buffer updates/frame, 24000L surface budget,
         //     idle leaves don't consume budget, and already-built shouldUpload leaves are never deferred!
+        XaeroFastMapCompat.clearCachesForTesting();
+        ns += 8_000_000L;
+        XaeroFastMapCompat.beginRenderProcessForTesting(ns, false, false);
         ns += 8_000_000L;
         XaeroFastMapCompat.beginRenderProcessForTesting(ns, false, true);
         assertTrue(XaeroFastMapCompat.isPacingActive(), "Camera movement must activate upload pacing");
@@ -1271,22 +1292,22 @@ public final class ShadowAndBerFixesSmokeTest {
         assertTrue(XaeroFastMapCompat.needsUploadWork(readyUploadLeaf),
                 "Ready shouldUpload leaf must still run after dirty buffer cap reached");
 
-        // 2c. Heavy frame (>= 14ms) -> pacing ON, cap 1 buffer update/frame!
+        // 2d. Heavy frame (>= 14ms) while moving -> pacing ON, cap 1 buffer update/frame, 24000L surface budget!
         ns += 18_000_000L;
-        XaeroFastMapCompat.beginRenderProcessForTesting(ns, false, false);
-        assertTrue(XaeroFastMapCompat.isPacingActive(), "Heavy >= 14ms frame must activate upload pacing");
+        XaeroFastMapCompat.beginRenderProcessForTesting(ns, false, true);
+        assertTrue(XaeroFastMapCompat.isPacingActive(), "Moving on heavy >= 14ms frame must activate upload pacing");
         assertTrue(XaeroCaveStabilizer.renderBudgetNsPerMs() == XaeroCaveStabilizer.MOVING_RENDER_BUDGET_NS_PER_MS,
-                "Heavy frame must use paced 24000L surface budget");
-        assertTrue(XaeroFastMapCompat.needsUploadWork(dirtyBufLeaf), "1st heavy-frame buffer update must run");
+                "Moving on heavy frame must use paced 24000L surface budget");
+        assertTrue(XaeroFastMapCompat.needsUploadWork(dirtyBufLeaf), "1st heavy moving-frame buffer update must run");
         assertFalse(XaeroFastMapCompat.needsUploadWork(dirtyBufLeaf),
-                "2nd heavy-frame buffer update must defer cleanly to next frame");
+                "2nd heavy moving-frame buffer update must defer cleanly to next frame");
 
-        // 2d. Screen open (e.g. GuiMap) -> immediately disables pacing and restores full unlimited throughput!
+        // 2e. Screen open (e.g. GuiMap) -> immediately disables pacing and restores full unlimited throughput!
         ns += 18_000_000L;
-        XaeroFastMapCompat.beginRenderProcessForTesting(ns, true, false);
+        XaeroFastMapCompat.beginRenderProcessForTesting(ns, true, true);
         assertFalse(XaeroFastMapCompat.isPacingActive(), "Open GUI screen must disable upload pacing");
         assertTrue(XaeroCaveStabilizer.renderBudgetNsPerMs() == XaeroCaveStabilizer.DEFAULT_RENDER_BUDGET_NS_PER_MS,
-                "Open GUI screen must restore full 43480L surface budget");
+                "Open GUI screen must restore full 86960L surface budget");
         for (int i = 0; i < 6; i++) {
             assertTrue(XaeroFastMapCompat.needsUploadWork(dirtyBufLeaf),
                     "Open GUI screen must allow unlimited buffer updates");

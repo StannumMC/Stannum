@@ -58,13 +58,31 @@ public final class OptimizationWarningChat {
         }
         try {
             var chat = minecraft.f_91065_.m_93076_();
-            chat.m_93785_(Component.m_237110_("stannum.warning.header", notices.size() - displayed)
-                    .m_130940_(ChatFormatting.GOLD));
-            for (; displayed < notices.size(); displayed++) {
-                var notice = notices.get(displayed);
-                chat.m_93785_(Component.m_237110_("stannum.warning.entry",
-                        notice.optimization(), notice.errorType()).m_130940_(ChatFormatting.GRAY));
+            int genericCount = 0;
+            for (int i = displayed; i < notices.size(); i++) {
+                if (notices.get(i).hintKey() == null) {
+                    genericCount++;
+                }
             }
+            if (genericCount > 0) {
+                chat.m_93785_(Component.m_237110_("stannum.warning.header", genericCount)
+                        .m_130940_(ChatFormatting.GOLD));
+                for (int i = displayed; i < notices.size(); i++) {
+                    var notice = notices.get(i);
+                    if (notice.hintKey() == null) {
+                        chat.m_93785_(Component.m_237110_("stannum.warning.entry",
+                                notice.optimization(), notice.errorType()).m_130940_(ChatFormatting.GRAY));
+                    }
+                }
+            }
+            for (int i = displayed; i < notices.size(); i++) {
+                String hintKey = notices.get(i).hintKey();
+                if (hintKey != null) {
+                    chat.m_93785_(Component.m_237110_(hintKey + ".title").m_130940_(ChatFormatting.GOLD));
+                    chat.m_93785_(Component.m_237110_(hintKey + ".tip").m_130940_(ChatFormatting.GRAY));
+                }
+            }
+            displayed = notices.size();
         } catch (RuntimeException | LinkageError failure) {
             connected = false;
             LOGGER.warn("Could not display optimization warnings in the current connection", failure);

@@ -26,10 +26,15 @@ import java.lang.reflect.Field;
  * </ul>
  */
 public final class XaeroCaveStabilizer {
-    public static final long DEFAULT_RENDER_BUDGET_NS_PER_MS = 86960L;
-    /** Paced synchronous surface budget active while camera is moving or frame times are heavy (~1.2 ms). */
-    public static final long MOVING_RENDER_BUDGET_NS_PER_MS = 24000L;
+    /** Upstream surface synchronous render-thread budget (~4.35 ms/frame), restored when still or in GUI. */
     public static final long UPSTREAM_RENDER_BUDGET_NS_PER_MS = 86960L;
+    /** Default surface budget matching 3.7-dev full drain speed when still or viewing GuiMap. */
+    public static final long DEFAULT_RENDER_BUDGET_NS_PER_MS = UPSTREAM_RENDER_BUDGET_NS_PER_MS;
+    /** Paced synchronous surface budget active only while camera is actively moving or rotating (~1.2 ms). */
+    public static final long MOVING_RENDER_BUDGET_NS_PER_MS = 24000L;
+    public static final String RENDER_BUDGET_PROPERTY = "stannum.xaeroRenderBudgetNsPerMs";
+    private static final boolean EXPLICIT_RENDER_BUDGET = System.getProperty(RENDER_BUDGET_PROPERTY) != null;
+    private static final long CONFIGURED_RENDER_BUDGET_NS_PER_MS = readRenderBudget();
 
     /** Smoothed cave-mode synchronous render-thread budget multiplier: 50 * 21,000 ns = 1.050 ms per mod. */
     public static final long CAVE_RENDER_BUDGET_NS_PER_MS = 21000L;
@@ -38,7 +43,15 @@ public final class XaeroCaveStabilizer {
     public static final int HYSTERESIS_BLOCKS = 4;
 
     public static long renderBudgetNsPerMs() {
-        return XaeroFastMapCompat.isPacingActive() ? MOVING_RENDER_BUDGET_NS_PER_MS : DEFAULT_RENDER_BUDGET_NS_PER_MS;
+        if (!EXPLICIT_RENDER_BUDGET && XaeroFastMapCompat.isPacingActive()) {
+            return MOVING_RENDER_BUDGET_NS_PER_MS;
+        }
+        return CONFIGURED_RENDER_BUDGET_NS_PER_MS;
+    }
+
+    private static long readRenderBudget() {
+        long configured = Long.getLong(RENDER_BUDGET_PROPERTY, DEFAULT_RENDER_BUDGET_NS_PER_MS);
+        return Math.max(1_000L, Math.min(UPSTREAM_RENDER_BUDGET_NS_PER_MS, configured));
     }
 
     private static final State MINIMAP_STATE = new State();

@@ -82,6 +82,7 @@ public final class ShadowGraphReusePatcher {
     private static final String TEST_AAB_DESC = "(FFFFFF)Z";
 
     private static final String FIELD_SHADOW_LIST = "stannum$shadowRenderList";
+    private static final String METHOD_INIT_SHADOW_LIST = "stannum$initShadowRenderList";
     private static final String FIELD_EPOCH = "stannum$shadowGraphEpoch";
     private static final String FIELD_STATE = "stannum$shadowGraphState";
     private static final String FIELD_PACKED_PLANES = "stannum$packedPlanes";
@@ -169,6 +170,27 @@ public final class ShadowGraphReusePatcher {
         target.fields.add(new FieldNode(ACC_PRIVATE | ACC_TRANSIENT, FIELD_SHADOW_LIST,
                 CHUNK_RENDER_LIST_DESC, null, null));
 
+        // Keep lazy ChunkRenderList creation out-of-line so getRenderList() stays <= 25 bytecodes (< MaxInlineSize).
+        MethodNode initShadow = new MethodNode(ACC_PRIVATE | ACC_SYNTHETIC, METHOD_INIT_SHADOW_LIST,
+                "()" + CHUNK_RENDER_LIST_DESC, null, null);
+        InsnList initOut = initShadow.instructions;
+        initOut.add(new TypeInsnNode(NEW, CHUNK_RENDER_LIST_INT));
+        initOut.add(new InsnNode(DUP));
+        initOut.add(new VarInsnNode(ALOAD, 0));
+        initOut.add(new MethodInsnNode(INVOKESPECIAL, CHUNK_RENDER_LIST_INT, "<init>",
+                "(L" + RENDER_REGION_INT + ";)V", false));
+        initOut.add(new InsnNode(DUP));
+        initOut.add(new LdcInsnNode(Integer.MIN_VALUE));
+        initOut.add(new MethodInsnNode(INVOKEVIRTUAL, CHUNK_RENDER_LIST_INT, "reset", "(I)V", false));
+        initOut.add(new InsnNode(DUP));
+        initOut.add(new VarInsnNode(ALOAD, 0));
+        initOut.add(new InsnNode(SWAP));
+        initOut.add(new FieldInsnNode(PUTFIELD, RENDER_REGION_INT, FIELD_SHADOW_LIST, CHUNK_RENDER_LIST_DESC));
+        initOut.add(new InsnNode(ARETURN));
+        initShadow.maxStack = 3;
+        initShadow.maxLocals = 1;
+        target.methods.add(initShadow);
+
         InsnList out = getter.instructions;
         out.clear();
         if (getter.localVariables != null) {
@@ -186,18 +208,9 @@ public final class ShadowGraphReusePatcher {
         out.add(new InsnNode(DUP));
         out.add(new JumpInsnNode(IFNONNULL, retShadowLabel));
         out.add(new InsnNode(POP));
-        out.add(new TypeInsnNode(NEW, CHUNK_RENDER_LIST_INT));
-        out.add(new InsnNode(DUP));
         out.add(new VarInsnNode(ALOAD, 0));
-        out.add(new MethodInsnNode(INVOKESPECIAL, CHUNK_RENDER_LIST_INT, "<init>",
-                "(L" + RENDER_REGION_INT + ";)V", false));
-        out.add(new InsnNode(DUP));
-        out.add(new LdcInsnNode(Integer.MIN_VALUE));
-        out.add(new MethodInsnNode(INVOKEVIRTUAL, CHUNK_RENDER_LIST_INT, "reset", "(I)V", false));
-        out.add(new InsnNode(DUP));
-        out.add(new VarInsnNode(ALOAD, 0));
-        out.add(new InsnNode(SWAP));
-        out.add(new FieldInsnNode(PUTFIELD, RENDER_REGION_INT, FIELD_SHADOW_LIST, CHUNK_RENDER_LIST_DESC));
+        out.add(new MethodInsnNode(INVOKESPECIAL, RENDER_REGION_INT, METHOD_INIT_SHADOW_LIST,
+                "()" + CHUNK_RENDER_LIST_DESC, false));
         out.add(retShadowLabel);
         out.add(new FrameNode(F_SAME1, 0, null, 1, new Object[]{CHUNK_RENDER_LIST_INT}));
         out.add(new InsnNode(ARETURN));
@@ -206,7 +219,7 @@ public final class ShadowGraphReusePatcher {
         out.add(new VarInsnNode(ALOAD, 0));
         out.add(new FieldInsnNode(GETFIELD, RENDER_REGION_INT, "renderList", CHUNK_RENDER_LIST_DESC));
         out.add(new InsnNode(ARETURN));
-        getter.maxStack = 3;
+        getter.maxStack = 2;
         getter.maxLocals = Math.max(getter.maxLocals, 1);
 
         // Also clear shadowRenderList when a region is deleted so stale references never linger.

@@ -131,7 +131,7 @@ public final class EclipticModelBytecodePatcher {
             return false;
         }
         try {
-            return EclipticSeasonsCompat.isReady() && !EclipticSeasonsCompat.isSnowyWinter();
+            return EclipticSeasonsCompat.isReadyWithoutSnowyWinter();
         } catch (Throwable failure) {
             extraModelDisabled = true;
             OptimizationWarnings.fallback("EclipticModelBytecodePatcher", "ExtraModelManager", failure);

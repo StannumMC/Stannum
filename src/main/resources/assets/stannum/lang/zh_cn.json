@@ -7,5 +7,7 @@
   "stannum.status.budgets": "显存初始预留 %s%% · TacZ 音频缓存 %s MiB",
   "stannum.status.engine": "模组引擎：已自动识别 %s/%s 个目标模组 · 启用 %s 项优化（%s 个模组模块激活）",
   "stannum.warning.header": "【Stannum】%s 项优化遇到异常，已回退到原逻辑。详情见 latest.log。",
-  "stannum.warning.entry": "• %s（%s）"
+  "stannum.warning.entry": "• %s（%s）",
+  "stannum.warning.native_policy_blocked.title": "【Stannum】原生加速库（velox.dll）被 Windows 应用程序控制策略拦截，已自动切换为纯 Java 优化模式，不影响正常游玩。",
+  "stannum.warning.native_policy_blocked.tip": "• 无需关闭系统「智能应用控制」；如需隐藏此提示，可在启动器 JVM 参数中添加 -Dstannum.native=false，或改用纯 Java 版。"
 }

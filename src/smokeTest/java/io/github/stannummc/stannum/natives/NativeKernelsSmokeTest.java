@@ -1036,6 +1036,34 @@ public final class NativeKernelsSmokeTest {
             NativeKernels.LoadResult corruptRes = NativeKernels.loadFrom(
                     corruptLib.toString(), "/nonexistent", "test-corrupt.dll", "Test", ".dll");
             require(!corruptRes.loaded(), "corrupt override binary degrades cleanly without throwing");
+
+            // 6. Windows Application Control (Smart App Control / WDAC / Group Policy) UnsatisfiedLinkError detection
+            require(NativeKernels.isApplicationControlBlocked(new UnsatisfiedLinkError(
+                    "velox.dll: 应用程序控制策略已阻止此文件。")),
+                    "Must detect zh-CN Windows Application Control block");
+            require(NativeKernels.isApplicationControlBlocked(new UnsatisfiedLinkError(
+                    "velox.dll: 應用程式控制原則已封鎖此檔案。")),
+                    "Must detect zh-TW Windows Application Control block");
+            require(NativeKernels.isApplicationControlBlocked(new UnsatisfiedLinkError(
+                    "velox.dll: An Application Control policy has blocked this file.")),
+                    "Must detect en-US Windows Application Control block");
+            require(NativeKernels.isApplicationControlBlocked(new UnsatisfiedLinkError(
+                    "velox.dll: アプリケーション制御ポリシーにより、このファイルがブロックされました。")),
+                    "Must detect ja-JP Windows Application Control block");
+            require(NativeKernels.isApplicationControlBlocked(new RuntimeException("wrapper",
+                    new UnsatisfiedLinkError("This program is blocked by group policy"))),
+                    "Must detect wrapped group policy block");
+            require(!NativeKernels.isApplicationControlBlocked(new UnsatisfiedLinkError(
+                    "Expected native ABI 8, found 7")),
+                    "ABI mismatch must not be misclassified as Application Control");
+            require(!NativeKernels.isApplicationControlBlocked(new UnsatisfiedLinkError(
+                    "velox.dll: Can't find dependent libraries")),
+                    "Missing dependent library must not be misclassified as Application Control");
+            require(!NativeKernels.isApplicationControlBlocked(new IllegalStateException(
+                    "An Application Control policy has blocked this file")),
+                    "Non-UnsatisfiedLinkError must not be classified as DLL Application Control block");
+            require(!NativeKernels.isApplicationControlBlocked(new UnsatisfiedLinkError()),
+                    "Null-message UnsatisfiedLinkError must not throw or match");
         } finally {
             try (var stream = Files.walk(tempDir)) {
                 stream.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {

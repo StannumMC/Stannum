@@ -42,8 +42,14 @@ public final class PackedLlibraryGeometry {
             System.getProperty("stannum.llibraryFastBoxes", "true"));
     public static final boolean NATIVE_ARENA_ENABLED = Boolean.parseBoolean(
             System.getProperty("stannum.llibraryNativeArena", "true"));
-    private static final int MIN_ARENA_VERTICES = Integer.getInteger(
-            "stannum.llibraryNativeArenaMinVertices", 24);
+    private static final int LEGACY_MIN_ARENA_VERTICES = Integer.getInteger(
+            "stannum.llibraryNativeArenaMinVertices", -1);
+    private static final int MIN_ARENA_SHADER_VERTICES = Integer.getInteger(
+            "stannum.llibraryNativeArenaMinShaderVertices",
+            LEGACY_MIN_ARENA_VERTICES >= 0 ? LEGACY_MIN_ARENA_VERTICES : 24);
+    private static final int MIN_ARENA_VANILLA_VERTICES = Integer.getInteger(
+            "stannum.llibraryNativeArenaMinVanillaVertices",
+            LEGACY_MIN_ARENA_VERTICES >= 0 ? LEGACY_MIN_ARENA_VERTICES : 48);
     private static final int MAX_ARENA_CACHE_ENTRIES = 16_384;
 
     private static final boolean ACCELERATED_RENDERING_LOADED = isModLoaded("acceleratedrendering");
@@ -742,7 +748,7 @@ public final class PackedLlibraryGeometry {
                                                  Matrix4f positionMatrix, long destination,
                                                  int color, int overlay, int light,
                                                  int entityAndBlockEntity, short itemId) {
-        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_VERTICES || !NativeEntityArena.isAvailable()) {
+        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_SHADER_VERTICES || !NativeEntityArena.isAvailable()) {
             return false;
         }
         NativeEntityArena.GeometryHandle handle = resolveChunkHandle(cubes, startIndex, count, vertices);
@@ -757,7 +763,7 @@ public final class PackedLlibraryGeometry {
                                                      Matrix4f positionMatrix, long entityDest, long foilDest,
                                                      int color, int overlay, int light,
                                                      int entityAndBlockEntity, short itemId) {
-        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_VERTICES || !NativeEntityArena.isAvailable()) {
+        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_SHADER_VERTICES || !NativeEntityArena.isAvailable()) {
             return false;
         }
         NativeEntityArena.GeometryHandle handle = resolveChunkHandle(cubes, startIndex, count, vertices);
@@ -773,7 +779,7 @@ public final class PackedLlibraryGeometry {
     private static boolean tryWriteArenaVanilla36(ObjectList<?> cubes, int startIndex, int count, int vertices,
                                                   Matrix4f positionMatrix, Matrix3f normalMatrix, long destination,
                                                   int color, int overlay, int light) {
-        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_VERTICES || !NativeEntityArena.isAvailable()) {
+        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_VANILLA_VERTICES || !NativeEntityArena.isAvailable()) {
             return false;
         }
         NativeEntityArena.GeometryHandle handle = resolveChunkHandle(cubes, startIndex, count, vertices);
@@ -788,7 +794,7 @@ public final class PackedLlibraryGeometry {
                                                       Matrix4f positionMatrix, Matrix3f normalMatrix,
                                                       long entityDest, long foilDest,
                                                       int color, int overlay, int light) {
-        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_VERTICES || !NativeEntityArena.isAvailable()) {
+        if (!NATIVE_ARENA_ENABLED || vertices < MIN_ARENA_VANILLA_VERTICES || !NativeEntityArena.isAvailable()) {
             return false;
         }
         NativeEntityArena.GeometryHandle handle = resolveChunkHandle(cubes, startIndex, count, vertices);
@@ -803,7 +809,7 @@ public final class PackedLlibraryGeometry {
     private static boolean tryWriteSingleArenaShader56(float[] geometry, Matrix4f positionMatrix, long destination,
                                                        int color, int overlay, int light,
                                                        int entityAndBlockEntity, short itemId) {
-        if (!NATIVE_ARENA_ENABLED || VERTICES_PER_CUBE < MIN_ARENA_VERTICES || !NativeEntityArena.isAvailable()) {
+        if (!NATIVE_ARENA_ENABLED || VERTICES_PER_CUBE < MIN_ARENA_SHADER_VERTICES || !NativeEntityArena.isAvailable()) {
             return false;
         }
         NativeEntityArena.GeometryHandle handle = resolveSingleHandle(geometry);
@@ -819,7 +825,7 @@ public final class PackedLlibraryGeometry {
                                                            long entityDest, long foilDest,
                                                            int color, int overlay, int light,
                                                            int entityAndBlockEntity, short itemId) {
-        if (!NATIVE_ARENA_ENABLED || VERTICES_PER_CUBE < MIN_ARENA_VERTICES || !NativeEntityArena.isAvailable()) {
+        if (!NATIVE_ARENA_ENABLED || VERTICES_PER_CUBE < MIN_ARENA_SHADER_VERTICES || !NativeEntityArena.isAvailable()) {
             return false;
         }
         NativeEntityArena.GeometryHandle handle = resolveSingleHandle(geometry);
@@ -834,7 +840,7 @@ public final class PackedLlibraryGeometry {
 
     private static boolean tryWriteSingleArenaVanilla36(float[] geometry, Matrix4f positionMatrix, Matrix3f normalMatrix,
                                                         long destination, int color, int overlay, int light) {
-        if (!NATIVE_ARENA_ENABLED || VERTICES_PER_CUBE < MIN_ARENA_VERTICES || !NativeEntityArena.isAvailable()) {
+        if (!NATIVE_ARENA_ENABLED || VERTICES_PER_CUBE < MIN_ARENA_VANILLA_VERTICES || !NativeEntityArena.isAvailable()) {
             return false;
         }
         NativeEntityArena.GeometryHandle handle = resolveSingleHandle(geometry);

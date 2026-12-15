@@ -56,7 +56,7 @@ abstract class EclipticSeasonsExtraModelMixin {
     private static void stannum$fastSkipSnowInside(BlockAndTintGetter blockAndTintGetter, BlockPos pos,
                                                    BlockState state, BlockPos.MutableBlockPos mutablePos,
                                                    CallbackInfoReturnable<BakedModel> callback) {
-        if (EclipticSeasonsCompat.isReady() && !EclipticSeasonsCompat.isSnowyWinter()) {
+        if (EclipticSeasonsCompat.isReadyWithoutSnowyWinter()) {
             callback.setReturnValue(null);
         }
     }
@@ -70,7 +70,7 @@ abstract class EclipticSeasonsExtraModelMixin {
     private static void stannum$fastSkipSnowyState(BlockState state, BlockAndTintGetter blockAndTintGetter,
                                                    BlockPos.MutableBlockPos mutablePos,
                                                    CallbackInfoReturnable<BlockState> callback) {
-        if (EclipticSeasonsCompat.isReady() && !EclipticSeasonsCompat.isSnowyWinter()) {
+        if (EclipticSeasonsCompat.isReadyWithoutSnowyWinter()) {
             callback.setReturnValue(state);
         }
     }

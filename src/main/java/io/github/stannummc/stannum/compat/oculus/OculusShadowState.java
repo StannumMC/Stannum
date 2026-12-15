@@ -29,11 +29,15 @@ public final class OculusShadowState {
         try {
             return Bridge.areShadowsCurrentlyBeingRendered();
         } catch (Throwable failure) {
-            shadowStateUsable = false;
-            OptimizationWarnings.fallback("oculus:ShadowRenderingState",
-                    "net.irisshaders.iris.shadows.ShadowRenderingState", failure);
-            return false;
+            return handleShadowStateFailure(failure);
         }
+    }
+
+    private static boolean handleShadowStateFailure(Throwable failure) {
+        shadowStateUsable = false;
+        OptimizationWarnings.fallback("oculus:ShadowRenderingState",
+                "net.irisshaders.iris.shadows.ShadowRenderingState", failure);
+        return false;
     }
 
     private static boolean probeShadowState() {

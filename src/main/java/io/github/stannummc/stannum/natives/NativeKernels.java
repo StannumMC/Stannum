@@ -622,9 +622,66 @@ public final class NativeKernels {
             LOGGER.info("Velox Rust kernels loaded (ABI {}, {}, SIMD={})", actualAbi, platformLabel, simdLabel);
             return new LoadResult(true, actualAbi, features, libName);
         } catch (Exception | LinkageError | OutOfMemoryError failure) {
-            OptimizationWarnings.fallback("nativeLibrary", libName, failure);
+            if (isApplicationControlBlocked(failure)) {
+                OptimizationWarnings.fallback(
+                        "nativeLibrary",
+                        libName,
+                        failure,
+                        NATIVE_POLICY_BLOCKED_HINT,
+                        "Native library was blocked by Windows Application Control (Smart App Control / WDAC); "
+                                + "automatically switched to pure-Java optimization mode (safe to play; do not disable "
+                                + "Windows Smart App Control). Add -Dstannum.native=false or use the pure-Java "
+                                + "build to hide this notice");
+            } else {
+                OptimizationWarnings.fallback("nativeLibrary", libName, failure);
+            }
             return new LoadResult(false, 0, 0, libName);
         }
+    }
+
+    public static final String NATIVE_POLICY_BLOCKED_HINT = "stannum.warning.native_policy_blocked";
+
+    /**
+     * Detects Windows Smart App Control / WDAC / Group Policy DLL load blocks
+     * (Win32 {@code ERROR_ACCESS_DISABLED_BY_POLICY} / 4551 / 1260) across localized OS messages.
+     */
+    static boolean isApplicationControlBlocked(Throwable failure) {
+        Throwable cursor = failure;
+        for (int depth = 0; cursor != null && depth < 8; depth++) {
+            if (cursor instanceof UnsatisfiedLinkError) {
+                String msg = cursor.getMessage();
+                if (msg != null && !msg.isEmpty()) {
+                    if (msg.contains("应用程序控制策略")
+                            || msg.contains("應用程式控制原則")
+                            || msg.contains("應用程式控制策略")
+                            || msg.contains("アプリケーション制御ポリシー")
+                            || msg.contains("애플리케이션 제어 정책")
+                            || msg.contains("组策略阻止")
+                            || msg.contains("软件限制策略")
+                            || msg.contains("軟體限制原則")) {
+                        return true;
+                    }
+                    String lower = msg.toLowerCase(Locale.ROOT);
+                    if (lower.contains("application control policy")
+                            || lower.contains("smart app control")
+                            || lower.contains("blocked by group policy")
+                            || lower.contains("software restriction policy")
+                            || lower.contains("anwendungssteuerungsrichtlinie")
+                            || lower.contains("contrôle d'application")
+                            || lower.contains("contrôle des applications")
+                            || lower.contains("управления приложениями")
+                            || lower.contains("control de aplicaciones")) {
+                        return true;
+                    }
+                }
+            }
+            Throwable next = cursor.getCause();
+            if (next == cursor) {
+                break;
+            }
+            cursor = next;
+        }
+        return false;
     }
 
     @FunctionalInterface

@@ -25,6 +25,7 @@ import java.lang.ref.WeakReference;
  */
 public final class EclipticSeasonsCompat {
     public static final long REFRESH_INTERVAL_NS = 250_000_000L;
+    private static final long REFRESH_INTERVAL_MS = REFRESH_INTERVAL_NS / 1_000_000L;
 
     private static final boolean PRESENT = detectEclipticSeasons();
     private static volatile Snapshot cached;
@@ -53,6 +54,24 @@ public final class EclipticSeasonsCompat {
             return true;
         }
         return PRESENT && currentSnapshot().cacheable;
+    }
+
+    /**
+     * Single-snapshot equivalent of {@code isReady() && !isSnowyWinter()} for per-block meshing fast paths.
+     */
+    public static boolean isReadyWithoutSnowyWinter() {
+        FlagOverride override = flagOverride;
+        if (override != null) {
+            if (override.snowyWinter != null) {
+                return !override.snowyWinter;
+            }
+            return !PRESENT || !currentSnapshot().snowyWinter;
+        }
+        if (!PRESENT) {
+            return false;
+        }
+        Snapshot snap = currentSnapshot();
+        return snap.cacheable && !snap.snowyWinter;
     }
 
     public static boolean isSnowyWinter() {
@@ -129,7 +148,7 @@ public final class EclipticSeasonsCompat {
         boolean spring = Bridge.isSpringNow(level);
         if (snap.cacheable) {
             cached = new Snapshot(
-                    snap.timestampNs,
+                    snap.timestampMs,
                     snap.snowyWinter,
                     snap.flowerOnGrass,
                     snap.seasonalGrassColorChange,
@@ -288,15 +307,19 @@ public final class EclipticSeasonsCompat {
     }
 
     private static Snapshot currentSnapshot() {
-        long now = System.nanoTime();
+        long nowMs = System.currentTimeMillis();
         Snapshot snap = cached;
         if (snap != null && snap.cacheable) {
-            long elapsed = now - snap.timestampNs;
-            if (elapsed >= 0L && elapsed < REFRESH_INTERVAL_NS) {
+            long elapsed = nowMs - snap.timestampMs;
+            if (elapsed >= 0L && elapsed < REFRESH_INTERVAL_MS) {
                 return snap;
             }
         }
-        Snapshot refreshed = Bridge.readSnapshot(now, snap);
+        return refreshSnapshotCold(nowMs, snap);
+    }
+
+    private static Snapshot refreshSnapshotCold(long nowMs, Snapshot previous) {
+        Snapshot refreshed = Bridge.readSnapshot(nowMs, previous);
         if (refreshed.cacheable) {
             cached = refreshed;
         }
@@ -304,7 +327,7 @@ public final class EclipticSeasonsCompat {
     }
 
     private record Snapshot(
-            long timestampNs,
+            long timestampMs,
             boolean snowyWinter,
             boolean flowerOnGrass,
             boolean seasonalGrassColorChange,

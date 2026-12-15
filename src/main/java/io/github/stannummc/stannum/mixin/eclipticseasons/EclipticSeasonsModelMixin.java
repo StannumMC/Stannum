@@ -68,8 +68,8 @@ abstract class EclipticSeasonsModelMixin {
             }
             // When SnowyWinter is disabled, upstream findModel can ONLY return a model for GrassBlock
             // with FlowerOnGrass enabled during Spring when the block directly above is air.
-            if (state == null || !EclipticSeasonsCompat.isFlowerOnGrass()
-                    || !(state.m_60734_() instanceof GrassBlock)) {
+            if (state == null || !(state.m_60734_() instanceof GrassBlock)
+                    || !EclipticSeasonsCompat.isFlowerOnGrass()) {
                 return true;
             }
             Minecraft mc = Minecraft.m_91087_();
