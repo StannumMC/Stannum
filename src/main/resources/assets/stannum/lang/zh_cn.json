@@ -1,0 +1,11 @@
+{
+  "stannum.status.title": "Stannum",
+  "stannum.status.source_auto": "硬件自动适配",
+  "stannum.status.source_override": "启动参数指定",
+  "stannum.status.strategy": "堆预算：%s",
+  "stannum.status.hardware": "已识别环境：最大堆 %s MiB · 逻辑处理器 %s 线程",
+  "stannum.status.budgets": "显存初始预留 %s%% · TacZ 音频缓存 %s MiB",
+  "stannum.status.engine": "模组引擎：已自动识别 %s/%s 个目标模组 · 启用 %s 项优化（%s 个模组模块激活）",
+  "stannum.warning.header": "【Stannum】%s 项优化遇到异常，已回退到原逻辑。详情见 latest.log。",
+  "stannum.warning.entry": "• %s（%s）"
+}

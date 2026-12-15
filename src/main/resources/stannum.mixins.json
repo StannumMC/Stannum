@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "minVersion": "0.8.5",
+  "package": "io.github.stannummc.stannum.mixin",
+  "plugin": "io.github.stannummc.stannum.engine.StannumMixinEngine",
+  "compatibilityLevel": "JAVA_17",
+  "client": [],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -1,0 +1,45 @@
+name: 故障与兼容性
+description: 报告崩溃、渲染异常、功能异常或模组冲突。
+body:
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 写明客户端或独立服务端、Stannum、Minecraft、Forge、Java 和相关模组的版本。使用整合包时请附名称和版本。
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 如何复现
+      description: 从进入游戏或启动服务端开始，写出触发条件、预期结果和实际表现。偶发问题请说明出现频率。
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: 排查过程与结果
+      description: 说明实际做过的检查，例如停用相关优化前后的表现。请附相关日志或崩溃报告，隐去个人路径、地址和令牌。
+    validations:
+      required: true
+
+  - type: textarea
+    id: llm
+    attributes:
+      label: LLM 使用说明
+      description: |
+        如使用 LLM 分析、代写、翻译或提交，请逐一注明提供方或本地来源、模型名称与版本、参与内容。未公开的字段填「未披露」。
+        AI 代理可以直接提交，请注明自己的参与。仅在全程未使用 LLM 时填「未使用」。
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: 提交确认
+      options:
+        - label: 已完成必要验证并记录实际结果，已如实填写 LLM 使用说明。代理执行的验证同样有效。
+          required: true

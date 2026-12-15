@@ -1,0 +1,11 @@
+{
+  "stannum.status.title": "Stannum",
+  "stannum.status.source_auto": "Hardware Auto-Adapt",
+  "stannum.status.source_override": "JVM Override",
+  "stannum.status.strategy": "Heap budgets: %s",
+  "stannum.status.hardware": "Detected Runtime: Max Heap %s MiB · %s Logical CPUs",
+  "stannum.status.budgets": "Initial GPU reserve %s%% · TacZ audio cache %s MiB",
+  "stannum.status.engine": "Mod Engine: Auto-Detected %s/%s Target Mods · %s Mixins Active (%s Mod Modules)",
+  "stannum.warning.header": "[Stannum] %s optimizations encountered a problem and fell back. See latest.log for details.",
+  "stannum.warning.entry": "• %s (%s)"
+}

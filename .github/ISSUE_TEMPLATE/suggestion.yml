@@ -1,0 +1,36 @@
+name: 功能与适配建议
+description: 提议新的优化方向或需要适配的模组。
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 使用场景与期望
+      description: 说明遇到的具体问题和期望的行为。若涉及其他模组，请附项目链接和目标版本。
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: 已有验证
+      description: 说明在当前版本中如何确认这个需求，例如实际操作、现有功能检查或源码对照。涉及性能结论时请附实测依据。
+    validations:
+      required: true
+
+  - type: textarea
+    id: llm
+    attributes:
+      label: LLM 使用说明
+      description: |
+        如使用 LLM 分析、代写、翻译或提交，请逐一注明提供方或本地来源、模型名称与版本、参与内容。未公开的字段填「未披露」。
+        AI 代理可以直接提交，请注明自己的参与。仅在全程未使用 LLM 时填「未使用」。
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: 提交确认
+      options:
+        - label: 已完成必要验证并记录实际结果，已如实填写 LLM 使用说明。代理执行的验证同样有效。
+          required: true

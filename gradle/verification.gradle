@@ -1,0 +1,99 @@
+dependencies {
+    smokeTestImplementation sourceSets.main.output
+    smokeTestImplementation files(tasks.named('agentJar'))
+    smokeTestImplementation 'com.electronwill.night-config:core:3.6.4'
+    smokeTestImplementation 'org.ow2.asm:asm-commons:9.7.1'
+    smokeTestImplementation 'org.ow2.asm:asm-util:9.7.1'
+    smokeTestRuntimeOnly 'com.mojang:authlib:4.0.43'
+    smokeTestRuntimeOnly 'com.mojang:logging:1.1.1'
+    smokeTestRuntimeOnly 'org.slf4j:slf4j-api:2.0.1'
+    smokeTestRuntimeOnly 'org.apache.logging.log4j:log4j-slf4j2-impl:2.19.0'
+    smokeTestRuntimeOnly 'io.netty:netty-buffer:4.1.82.Final'
+    smokeTestRuntimeOnly 'io.netty:netty-codec:4.1.82.Final'
+    smokeTestRuntimeOnly 'com.google.guava:failureaccess:1.0.1'
+    def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    def platform = os.startsWith('windows') ? 'windows' : os.startsWith('mac') ? 'macos' : 'linux'
+    def arch = System.getProperty('os.arch') in ['arm64', 'aarch64'] ? '-arm64' : ''
+    smokeTestRuntimeOnly "org.lwjgl:lwjgl:3.3.1:natives-$platform$arch"
+}
+
+def artifact = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def minecraft = providers.gradleProperty('minecraftDir').map { file(it) }
+def mods = providers.gradleProperty('modsDir').map { file(it) }.orElse(minecraft.map { new File(it, 'mods') })
+
+// Each suite owns its JVM. Several install class loaders or mutate global game state.
+def suite = { String name, String test ->
+    tasks.register(name, JavaExec) {
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        classpath = sourceSets.smokeTest.runtimeClasspath
+        mainClass = "io.github.stannummc.stannum.${test}SmokeTest"
+        systemProperty 'stannum.test.modsDir', mods.getOrElse(file('fixtures/mods'))
+        if (minecraft.isPresent()) systemProperty 'stannum.test.minecraftDir', minecraft.get()
+        // Expected fallback paths produce warning stack traces in these tests.
+        logging.captureStandardOutput(LogLevel.INFO)
+    }
+}
+
+def agent = suite('checkAgent', 'startup.StartupHotpaths')
+def engine = suite('checkEngine', 'engine.StannumEngineAndCompat')
+def pack = suite('checkPack', 'engine.StannumEngineAndCompat')
+pack.configure {
+    group = 'verification'
+    description = 'Check the reference pack using -PminecraftDir and optionally -PmodsDir.'
+    inputs.file(artifact)
+    logging.captureStandardOutput(LogLevel.LIFECYCLE)
+    doFirst {
+        if (!minecraft.isPresent() || !mods.get().isDirectory()) {
+            throw new GradleException('checkPack needs -PminecraftDir and a reference mods directory (-PmodsDir).')
+        }
+        args artifact.get().asFile, minecraft.get()
+    }
+}
+
+tasks.named('test') {
+    dependsOn agent, engine
+    if (enabledOption('checkPack')) {
+        dependsOn pack
+    }
+}
+
+// Standalone cases only. Pack, version-pair and native fixtures are opt-in.
+def standalone = [
+    'compat.DefaultBlockFluid',
+    'compat.MeteorShowerTrail',
+    'compat.OculusShadowAndTerrain',
+    'compat.ShaderEntityVertexTail',
+    'compat.UniversalCapabilityCache',
+    'compat.superbwarfare.SbwCannonChunkBudget',
+    'engine.ArcanaCameraSelection',
+    'engine.ArcanaResource',
+    'engine.FrameTailHotpaths',
+    'engine.LightAndCollision',
+    'engine.TaCZAddonHotpaths',
+    'engine.render.ItemModelSpanPatcher',
+    'engine.render.WeatherRendererPatcher',
+    'engine.terrain.EmbeddiumQuadSortScratch',
+    'engine.terrain.IrisQuadSorting',
+    'engine.terrain.TerrainDrawCommands',
+    'engine.terrain.TerrainQueuePatcher',
+    'engine.worldgen.ProtoChunkHeightmap',
+    'mixin.embeddium.EmbeddiumFallback',
+    'mixin.vanilla.ResourceReaderBuffer',
+    'resources.MaidAnimationConstants',
+    'resources.MaidChessGeometry',
+    'resources.MemoryImageDecoder',
+    'resources.PackedCitadelGeometry',
+    'resources.PackedTacZGeometry',
+    'resources.ShaderEntityDirectQuad',
+    'worldgen.BiomeCornerLookup',
+    'worldgen.ChunkPaletteRemap',
+    'worldgen.FastCubicSampler',
+    'worldgen.NearChunkOrder',
+    'worldgen.UniformPalettePacking'
+].collect { name -> suite('smoke' + name.tokenize('.').last(), name) }
+
+tasks.register('smokeTest') {
+    group = 'verification'
+    description = 'Run the standalone regression suites without an installed modpack.'
+    dependsOn 'test', standalone
+}

@@ -1,0 +1,123 @@
+plugins {
+    id 'java'
+}
+
+group = 'io.github.stannummc'
+def metadata = file('src/main/resources/META-INF/mods.toml').getText('UTF-8')
+version = (metadata =~ /(?m)^version\s*=\s*"([^"]+)"/)[0][1]
+base.archivesName = 'stannum-1.20.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+sourceSets {
+    stubs
+    smokeTest {
+        compileClasspath += sourceSets.stubs.output
+        runtimeClasspath += sourceSets.stubs.output
+    }
+    agent { java.srcDir 'src/shared/java' }
+    bootstrap { java.srcDir 'src/shared/java' }
+}
+
+ext.enabledOption = { String key ->
+    providers.gradleProperty(key).map { it.isEmpty() || it.toBoolean() }.getOrElse(false)
+}
+
+apply from: 'gradle/forge.gradle'
+apply from: 'gradle/mods.gradle'
+
+dependencies {
+    compileOnly sourceSets.stubs.output
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+    options.compilerArgs.add('-proc:none')
+}
+
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from('LICENSE', 'LICENSE_CN')
+    manifest.attributes('Implementation-Version': project.version)
+}
+
+def agentJar = tasks.register('agentJar', Jar) {
+    archiveClassifier = 'agent'
+    destinationDirectory = layout.buildDirectory.dir('intermediates')
+    from sourceSets.agent.output
+    def agent = 'io.github.stannummc.stannum.startup.StartupAgent'
+    manifest.attributes('Premain-Class': agent, 'Agent-Class': agent, 'Can-Retransform-Classes': 'true')
+}
+
+// -PwithVelox builds the host library. Supply -PveloxDll or -PveloxSo for cross builds.
+if (enabledOption('withVelox')) {
+    def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    def windows = os.startsWith('windows')
+    def arch = System.getProperty('os.arch')
+    if (!(windows || os == 'linux') || !(arch in ['amd64', 'x86_64'])) {
+        throw new GradleException('Velox supports Windows and Linux on x86-64. Omit -PwithVelox for Java only.')
+    }
+    def override = windows ? 'veloxDll' : 'veloxSo'
+    if (project.hasProperty(override)) {
+        throw new GradleException("Use either -PwithVelox or -P$override for the host platform.")
+    }
+    def platform = windows ? 'windows-x86_64' : 'linux-x86_64'
+    def filename = windows ? 'velox.dll' : 'libvelox.so'
+    def target = layout.buildDirectory.dir('cargo').get().asFile
+    def sysroot = providers.exec { commandLine 'rustc', '--print', 'sysroot' }.standardOutput.asText.get().trim()
+    def compiler = providers.exec { commandLine 'rustc', '-vV' }.standardOutput.asText.get()
+    def velox = tasks.register('buildVelox', Exec) {
+        inputs.property('rustc', compiler)
+        inputs.files('native/Cargo.toml', 'native/Cargo.lock', fileTree('native/src'))
+        outputs.file(new File(target, "release/$filename"))
+        workingDir 'native'
+        commandLine 'cargo', 'rustc', '--locked', '--release', '--target-dir', target, '--',
+                "--remap-path-prefix=" + System.getProperty('user.home') + '=home',
+                "--remap-path-prefix=$projectDir=.",
+                "--remap-path-prefix=$sysroot=rust"
+        if (windows && compiler.contains('pc-windows-msvc')) {
+            args '-Clink-arg=/Brepro'
+        }
+    }
+    tasks.named('processResources') {
+        from(velox) { into "META-INF/stannum/native/$platform" }
+    }
+}
+
+['veloxDll': ['windows-x86_64', 'velox.dll'], 'veloxSo': ['linux-x86_64', 'libvelox.so']].each { key, target ->
+    if (project.hasProperty(key)) {
+        def binary = file(project.property(key))
+        if (!binary.isFile()) throw new GradleException("Missing $key file: $binary")
+        tasks.named('processResources') {
+            from(binary) {
+                into "META-INF/stannum/native/${target[0]}"
+                rename { target[1] }
+            }
+        }
+    }
+}
+
+def gameJar = tasks.named('jar', Jar) {
+    archiveClassifier = 'game'
+    destinationDirectory = layout.buildDirectory.dir('intermediates')
+    manifest.attributes('MixinConfigs': 'stannum.mixins.json')
+}
+
+tasks.register('standaloneJar', Jar) {
+    from sourceSets.bootstrap.output
+    from(agentJar) {
+        into 'META-INF/stannum'
+        rename { 'startup-agent.jar' }
+    }
+    from(gameJar) {
+        into 'META-INF/stannum'
+        rename { 'game.jar' }
+    }
+    manifest.attributes('Automatic-Module-Name': 'io.github.stannummc.stannum.bootstrap')
+}
+
+tasks.named('assemble') { dependsOn 'standaloneJar' }
+
+apply from: 'gradle/verification.gradle'

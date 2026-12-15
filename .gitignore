@@ -1,0 +1,20 @@
+# Build outputs
+.gradle/
+build/
+fixtures/
+native/target/
+libs/
+run/
+logs/
+*.log
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local tools and IDE files
+*.ps1
+*.iml
+.idea/
+.vscode/
+.lwjgl/
+.DS_Store

@@ -1,0 +1,49 @@
+name: 性能问题
+description: 报告掉帧、卡顿、内存占用异常或服务端耗时增加。
+body:
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 写明客户端或独立服务端、Stannum、Minecraft、Forge、Java 和相关模组的版本。使用整合包时请附名称和版本。
+    validations:
+      required: true
+
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 测试场景
+      description: 写明硬件、内存分配、视距、光影等相关设置，以及复现问题的位置和操作。
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: 对照测试与结果
+      description: 在相同存档和设置下对比，写明两组版本或配置、测量方式、时长和结果。可附帧时间、内存曲线、MSPT 或分析报告。
+      placeholder: |
+        对照组
+        实验组
+        测量方式与结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: llm
+    attributes:
+      label: LLM 使用说明
+      description: |
+        如使用 LLM 分析、代写、翻译或提交，请逐一注明提供方或本地来源、模型名称与版本、参与内容。未公开的字段填「未披露」。
+        AI 代理可以直接提交，请注明自己的参与。仅在全程未使用 LLM 时填「未使用」。
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: 提交确认
+      options:
+        - label: 已完成必要验证并记录实际结果，已如实填写 LLM 使用说明。代理执行的验证同样有效。
+          required: true

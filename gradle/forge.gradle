@@ -1,0 +1,124 @@
+// The mixins target runtime SRG names. Generate the same patched client as the launcher.
+def forge = '1.20.1-47.3.22'
+def client = '1.20.1-20230612.114412'
+def local = providers.gradleProperty('minecraftDir')
+def game = local.isPresent() ? file(local.get()) : layout.buildDirectory.dir('forge').get().asFile
+def libraries = new File(game, 'libraries')
+
+repositories {
+    if (local.isPresent()) {
+        maven {
+            url = libraries.toURI()
+            metadataSources { artifact() }
+        }
+    }
+    maven {
+        url = 'https://maven.minecraftforge.net'
+        content { includeGroup 'net.minecraftforge' }
+    }
+    maven {
+        url = 'https://libraries.minecraft.net'
+        content { includeGroup 'com.mojang' }
+        metadataSources { artifact() }
+    }
+    mavenCentral {
+        metadataSources { artifact() }
+        content {
+            excludeGroup 'com.mojang'
+            excludeGroup 'net.minecraftforge'
+            excludeGroup 'curse.maven'
+            excludeGroup 'maven.modrinth'
+        }
+    }
+}
+
+configurations {
+    forgeInstaller { transitive = false }
+    launcher { transitive = false }
+    forgeRuntime {
+        extendsFrom launcher
+        transitive = false
+    }
+    compileOnly.extendsFrom forgeRuntime
+    stubsCompileOnly.extendsFrom forgeRuntime
+    agentCompileOnly.extendsFrom launcher
+    bootstrapCompileOnly.extendsFrom forgeRuntime
+    smokeTestImplementation.extendsFrom forgeRuntime
+}
+
+def prepareForge
+if (!local.isPresent()) {
+    dependencies.add('forgeInstaller', "net.minecraftforge:forge:$forge:installer@jar")
+    def offline = gradle.startParameter.offline
+    prepareForge = tasks.register('prepareForge', JavaExec) {
+        group = 'build setup'
+        description = 'Prepare an isolated Forge client with SRG names for compilation.'
+        classpath = configurations.forgeInstaller
+        mainClass = 'net.minecraftforge.installer.SimpleInstaller'
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        workingDir = game
+        args '--installClient', game.absolutePath
+        ['http', 'https'].each { protocol ->
+            ['proxyHost', 'proxyPort', 'nonProxyHosts'].each { name ->
+                def key = "${protocol}.$name"
+                if (System.getProperty(key)) systemProperty key, System.getProperty(key)
+            }
+        }
+        logging.captureStandardOutput(LogLevel.INFO)
+        outputs.dir(libraries)
+        doFirst {
+            if (offline) args '--offline'
+            game.mkdirs()
+            new File(game, 'launcher_profiles.json').setText('{}', 'UTF-8')
+        }
+    }
+}
+
+// The installer supplies Forge's own libraries. Keep the patched client before vanilla.
+def installed = { String coordinate ->
+    def (groupId, artifact, version, classifier) = coordinate.tokenize(':')
+    def suffix = classifier ? "-$classifier" : ''
+    def path = "${groupId.replace('.', '/')}/$artifact/$version/$artifact-$version${suffix}.jar"
+    def library = new File(libraries, path)
+    if (local.isPresent() && !library.isFile()) {
+        throw new GradleException("Missing $coordinate in -PminecraftDir. Omit the option to provision Forge.")
+    }
+    def jars = files(library)
+    if (prepareForge) jars.builtBy(prepareForge)
+    jars
+}
+
+dependencies {
+    launcher installed('cpw.mods:modlauncher:10.0.9')
+    launcher installed('cpw.mods:securejarhandler:2.1.10')
+    launcher installed("net.minecraftforge:fmlloader:$forge")
+    launcher installed('net.sf.jopt-simple:jopt-simple:5.0.4')
+    launcher 'org.apache.logging.log4j:log4j-api:2.19.0'
+    launcher 'org.apache.logging.log4j:log4j-core:2.19.0'
+    launcher 'org.ow2.asm:asm:9.7.1'
+    launcher 'org.ow2.asm:asm-tree:9.7.1'
+
+    forgeRuntime installed("net.minecraftforge:forge:$forge:client")
+    forgeRuntime installed("net.minecraft:client:$client:srg")
+    forgeRuntime installed("net.minecraftforge:javafmllanguage:$forge")
+    forgeRuntime installed("net.minecraftforge:fmlcore:$forge")
+    forgeRuntime installed("net.minecraftforge:forge:$forge:universal")
+    forgeRuntime installed('net.minecraftforge:forgespi:7.0.1')
+    forgeRuntime installed('net.minecraftforge:eventbus:6.0.5')
+    forgeRuntime installed('net.minecraftforge:mergetool:1.1.5:api')
+    forgeRuntime installed('org.spongepowered:mixin:0.8.5')
+    forgeRuntime 'org.ow2.asm:asm-analysis:9.7.1'
+    forgeRuntime 'org.apache.maven:maven-artifact:3.8.5'
+    forgeRuntime 'com.google.code.gson:gson:2.10'
+    forgeRuntime 'com.google.guava:guava:31.1-jre'
+    forgeRuntime 'com.mojang:brigadier:1.1.8'
+    forgeRuntime 'com.mojang:datafixerupper:6.0.8'
+    forgeRuntime 'commons-io:commons-io:2.11.0'
+    forgeRuntime 'org.apache.commons:commons-lang3:3.12.0'
+    forgeRuntime 'org.joml:joml:1.10.5'
+    forgeRuntime 'org.lwjgl:lwjgl:3.3.1'
+    forgeRuntime 'org.lwjgl:lwjgl-glfw:3.3.1'
+    forgeRuntime 'it.unimi.dsi:fastutil:8.5.9'
+    forgeRuntime 'io.netty:netty-transport:4.1.82.Final'
+    forgeRuntime 'io.netty:netty-common:4.1.82.Final'
+}

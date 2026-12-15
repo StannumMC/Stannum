@@ -1,0 +1,77 @@
+Stannum License v1
+
+This License is provided in English in LICENSE and in Chinese in LICENSE_CN.
+
+Section 1. Definitions
+
+1.1 "Software" means the original source code, Mixin patches, configuration
+    files, assets, and official compiled artifacts of Stannum
+    distributed under this License.
+1.2 "Licensor" means the copyright holder or holders of the Software, or an
+    authorized representative thereof.
+1.3 "Licensee" means any individual or entity exercising rights under this
+    License.
+
+Section 2. Grant of Rights
+
+Subject to the terms and conditions of this License, and provided that all
+copyright notices and license files included in the Software are retained
+intact and authorship is not misrepresented, the Licensor hereby grants to
+the Licensee a royalty-free, non-exclusive, worldwide license to:
+
+2.1 Use and Execution: Obtain, install, back up, and execute unmodified
+    compiled builds of the Software for personal play, multiplayer sessions,
+    client or server operation, and testing.
+2.2 Modpacks and Redistribution: Include and redistribute unmodified compiled
+    builds of the Software as standalone files within any client or server
+    modpack, and distribute, mirror, or share unmodified compiled builds or
+    links thereto across launchers, repositories, hosting platforms, file
+    services, or community channels, whether commercial or non-commercial.
+2.3 Source Study and Private Testing: View, clone, and fork the publicly
+    available source code of the Software, and compile or modify it locally
+    solely for personal study, technical research, debugging, or private
+    local testing, without distributing any modified version to third
+    parties.
+2.4 Interoperability: Develop and distribute third-party software that
+    coexists with the Software or declares the Software as an external
+    required or optional dependency, provided that no source code, compiled
+    bytecode, or class files of the Software are copied or included therein.
+
+Section 3. Restrictions
+
+Except as expressly permitted under Section 2, without prior express written
+permission from the Licensor, no person or entity may incorporate or use the
+fixes, optimizations, or artifacts of the Software in any other mod, plugin,
+library, or derivative software. Prohibited activities include, without
+limitation:
+
+3.1 Copying, extracting, adapting, porting, rewriting in substantially
+    equivalent form, or merging any source code, Mixin patch logic,
+    implementations, or compiled bytecode of the Software into any
+    third-party mod, plugin, library, or other software.
+3.2 Embedding, shading, or bundling the compiled JAR or any class files of
+    the Software within another mod, plugin, or library.
+3.3 Modifying, renaming, or repackaging the Software for public release or
+    redistribution as a separate mod, derivative mod, or fork.
+
+Maintainers of upstream projects or other developers who wish to adopt a
+specific fix or optimization patch must obtain separate express permission
+from the Licensor. Any such permission applies solely to the specific
+materials and scope expressly granted.
+
+Section 4. Third-Party Materials and Statutory Rights
+
+Minecraft, mod loaders, and third-party mods with which the Software
+interacts remain the property of their respective copyright holders and are
+governed by their own licenses. Nothing in this License alters third-party
+ownership or restricts any non-waivable rights granted under applicable law.
+
+Section 5. Disclaimer of Warranty and Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED
+"AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WITHOUT
+LIMITATION ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE LICENSOR BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES ARISING OUT OF THE USE OF OR INABILITY TO USE THE SOFTWARE, EXCEPT
+TO THE EXTENT SUCH LIABILITY CANNOT BE EXCLUDED UNDER APPLICABLE LAW.
