@@ -75,54 +75,6 @@ def agentJar = tasks.register('agentJar', Jar) {
     manifest.attributes('Premain-Class': agent, 'Agent-Class': agent, 'Can-Retransform-Classes': 'true')
 }
 
-// -PwithVelox builds the host library. Supply -PveloxDll or -PveloxSo for cross builds.
-if (enabledOption('withVelox')) {
-    def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
-    def windows = os.startsWith('windows')
-    def arch = System.getProperty('os.arch')
-    if (!(windows || os == 'linux') || !(arch in ['amd64', 'x86_64'])) {
-        throw new GradleException('Velox supports Windows and Linux on x86-64. Omit -PwithVelox for Java only.')
-    }
-    def override = windows ? 'veloxDll' : 'veloxSo'
-    if (project.hasProperty(override)) {
-        throw new GradleException("Use either -PwithVelox or -P$override for the host platform.")
-    }
-    def platform = windows ? 'windows-x86_64' : 'linux-x86_64'
-    def filename = windows ? 'velox.dll' : 'libvelox.so'
-    def target = layout.buildDirectory.dir('cargo').get().asFile
-    def sysroot = providers.exec { commandLine 'rustc', '--print', 'sysroot' }.standardOutput.asText.get().trim()
-    def compiler = providers.exec { commandLine 'rustc', '-vV' }.standardOutput.asText.get()
-    def velox = tasks.register('buildVelox', Exec) {
-        inputs.property('rustc', compiler)
-        inputs.files('native/Cargo.toml', 'native/Cargo.lock', fileTree('native/src'))
-        outputs.file(new File(target, "release/$filename"))
-        workingDir 'native'
-        commandLine 'cargo', 'rustc', '--locked', '--release', '--target-dir', target, '--',
-                "--remap-path-prefix=" + System.getProperty('user.home') + '=home',
-                "--remap-path-prefix=$projectDir=.",
-                "--remap-path-prefix=$sysroot=rust"
-        if (windows && compiler.contains('pc-windows-msvc')) {
-            args '-Clink-arg=/Brepro'
-        }
-    }
-    tasks.named('processResources') {
-        from(velox) { into "META-INF/stannum/native/$platform" }
-    }
-}
-
-['veloxDll': ['windows-x86_64', 'velox.dll'], 'veloxSo': ['linux-x86_64', 'libvelox.so']].each { key, target ->
-    if (project.hasProperty(key)) {
-        def binary = file(project.property(key))
-        if (!binary.isFile()) throw new GradleException("Missing $key file: $binary")
-        tasks.named('processResources') {
-            from(binary) {
-                into "META-INF/stannum/native/${target[0]}"
-                rename { target[1] }
-            }
-        }
-    }
-}
-
 def gameJar = tasks.named('jar', Jar) {
     archiveClassifier = 'game'
     destinationDirectory = layout.buildDirectory.dir('intermediates')
@@ -152,4 +104,5 @@ tasks.register('stageDistribution', Sync) {
     into layout.buildDirectory.dir('distribution')
 }
 
+apply from: 'gradle/velox.gradle'
 apply from: 'gradle/verification.gradle'

@@ -75,6 +75,17 @@ def inspect(data, version, commit, mc):
     so = f"{NATIVE}/linux-x86_64/libvelox.so"
     require(mod[dll].startswith(b"MZ") and mod[so].startswith(b"\x7fELF"), "Invalid native files")
 
+    meta = json.loads(outer["META-INF/velox/velox.json"])
+    source = outer["META-INF/velox/NOTICE"].decode()
+    license_text = outer["META-INF/velox/LICENSE"]
+    require(license_text.startswith(b"Mozilla Public License Version 2.0") and
+            f"https://github.com/StannumMC/Velox/tree/{meta['commit']}" in source,
+            "Missing Velox license or corresponding source URL")
+    for name, content in (("velox.dll", mod[dll]), ("libvelox.so", mod[so]), ("LICENSE", license_text)):
+        require(meta["sha256"][name] == hashlib.sha256(content).hexdigest(),
+                f"Velox {name} differs from the release manifest")
+    return meta
+
 
 def verify(folder, version, commit, mc, *, create=False, approved=None):
     valid = re.fullmatch(RELEASE, version) or (
@@ -92,8 +103,11 @@ def verify(folder, version, commit, mc, *, create=False, approved=None):
         require(sums.read_bytes() == line.encode(), "SHA256SUMS mismatch")
     if approved is not None:
         require(digest == approved, "File differs from the tested candidate")
-    inspect(data, version, commit, mc)
+    velox = inspect(data, version, commit, mc)
     if create:
+        props = properties()
+        expected = (props["veloxVersion"], props["veloxCommit"], int(props["veloxAbi"]))
+        require((velox["version"], velox["commit"], velox["abi"]) == expected, "Velox pin mismatch")
         sums.write_bytes(line.encode())
     return jar, digest
 

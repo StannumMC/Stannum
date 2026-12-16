@@ -70,9 +70,9 @@ HotSpot 要知道哪几段代码跑得最频繁，得先把程序跑起来，收
 
 那 Rust 写哪儿了？
 
-[这儿](native/src)。七千多行。地形噪声采样、实体顶点变换、半透明面排序都有。Windows 编译出来叫 `velox.dll`，Linux 编译出来叫 `libvelox.so`，都在你下载的那个 JAR 里。
+[这儿](https://github.com/StannumMC/Velox/tree/c085e503c029a49bc82df48cc1470645349d9d7f/src)。七千多行。地形噪声采样、实体顶点变换、半透明面排序都有。Windows 编译出来叫 `velox.dll`，Linux 编译出来叫 `libvelox.so`，都在你下载的那个 JAR 里。
 
-我特意去看了一眼 Rust 写的[半透明面排序函数](native/src/lib.rs#L812)，它叫
+我特意去看了一眼 Rust 写的[半透明面排序函数](https://github.com/StannumMC/Velox/blob/c085e503c029a49bc82df48cc1470645349d9d7f/src/lib.rs#L867)，它叫
 
 ```rust
 Java_io_github_stannummc_stannum_natives_NativeKernels_sortQuadsDirect
@@ -139,7 +139,9 @@ Java_io_github_stannummc_stannum_natives_NativeKernels_sortQuadsDirect
 
 ## 许可协议
 
-[Stannum License v1](LICENSE) · [中文文本](LICENSE_CN)
+Stannum 使用 [Stannum License v1](LICENSE) · [中文文本](LICENSE_CN)。
+
+随包提供的 [Velox](https://github.com/StannumMC/Velox) 由 Admilkk 和 Velox 贡献者维护，独立采用 [MPL-2.0](https://github.com/StannumMC/Velox/blob/main/LICENSE)。其源码权利不受 Stannum 许可限制。每个发行包的 `META-INF/velox/NOTICE` 中都附有对应版本的源码地址。
 
 ---
 

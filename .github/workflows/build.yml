@@ -33,14 +33,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v5
-      - run: cargo test --locked --manifest-path native/Cargo.toml
-      - run: .\gradlew.bat build -PwithVelox
-      - uses: actions/upload-artifact@v7
-        with:
-          name: velox-windows
-          path: build/cargo/release/velox.dll
-          if-no-files-found: error
-          retention-days: 1
+      - run: .\gradlew.bat build
 
   package:
     name: Linux x86-64 and universal JAR
@@ -59,13 +52,23 @@ jobs:
         with:
           python-version: '3.12'
       - uses: gradle/actions/setup-gradle@v5
-      - run: cargo test --locked --manifest-path native/Cargo.toml
       - run: ./gradlew smokeTest
-      - uses: actions/download-artifact@v8
-        with:
-          name: velox-windows
-          path: inputs
-      - run: ./gradlew build stageDistribution -PwithVelox -PveloxDll=inputs/velox.dll
+      - name: Fetch the pinned Velox release and verify its build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=StannumMC/Velox
+          tag="v$(sed -n 's/^veloxVersion=//p' gradle.properties)"
+          commit=$(sed -n 's/^veloxCommit=//p' gradle.properties)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(gh api "repos/$repo/commits/$tag" --jq .sha)" == "$commit" ]]
+          gh release download "$tag" --repo "$repo" --dir inputs \
+            --pattern velox.json --pattern LICENSE --pattern velox.dll --pattern libvelox.so
+          gh attestation verify inputs/velox.json --repo "$repo" \
+            --signer-workflow "$repo/.github/workflows/build.yml" \
+            --source-digest "$commit" --source-ref refs/heads/main --deny-self-hosted-runners
+      - run: ./gradlew build stageDistribution -PveloxDir=inputs
       - name: Check the launcher, agent, mod and both native libraries
         env:
           RELEASE_VERSION: ${{ inputs.version }}

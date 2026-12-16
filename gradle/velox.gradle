@@ -1,0 +1,61 @@
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
+// Local Java-only builds need no checkout of the Rust library.
+if (['withVelox', 'veloxDll', 'veloxSo'].any { project.hasProperty(it) }) {
+    throw new GradleException('Use -PveloxDir=<Velox distribution directory> for both platforms.')
+}
+def supplied = providers.gradleProperty('veloxDir')
+if (!supplied.isPresent()) {
+    if (providers.gradleProperty('releaseVersion').getOrElse('')) {
+        throw new GradleException('Release builds require -PveloxDir with both native libraries.')
+    }
+    return
+}
+
+def folder = file(supplied.get())
+def expected = [version: veloxVersion, commit: veloxCommit, abi: veloxAbi.toInteger()]
+def veloxManifest = new File(folder, 'velox.json')
+def binaries = ['velox.dll': 'windows-x86_64', 'libvelox.so': 'linux-x86_64']
+def license = new File(folder, 'LICENSE')
+def notice = layout.buildDirectory.file('generated/velox/NOTICE')
+def verify = tasks.register('verifyVelox') {
+    group = 'verification'
+    inputs.properties(expected)
+    inputs.files(veloxManifest, license, binaries.keySet().collect { new File(folder, it) })
+    outputs.file(notice)
+    doLast {
+        def actual = new JsonSlurper().parse(veloxManifest)
+        expected.each { key, value ->
+            if (actual[key] != value) throw new GradleException("Unexpected Velox $key, expected $value")
+        }
+        (binaries.keySet() + ['LICENSE']).each { name ->
+            def bytes = new File(folder, name).bytes
+            def hash = MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
+            if (!bytes.length || hash != actual.sha256[name]) {
+                throw new GradleException("Velox checksum mismatch for $name")
+            }
+        }
+        if (!license.getText('UTF-8').startsWith('Mozilla Public License Version 2.0')) {
+            throw new GradleException('Velox MPL-2.0 text is missing')
+        }
+        notice.get().asFile.setText("""Velox ${expected.version} (ABI ${expected.abi})
+Copyright (c) 2026 Admilkk and the Velox contributors
+Mozilla Public License 2.0. See LICENSE in this directory.
+Corresponding source: https://github.com/StannumMC/Velox/tree/${expected.commit}
+""", 'UTF-8')
+    }
+}
+
+tasks.named('processResources') {
+    dependsOn verify
+    binaries.each { name, platform ->
+        from(new File(folder, name)) { into "META-INF/stannum/native/$platform" }
+    }
+}
+
+// Keep the license and matching source URL visible without unpacking the game payload.
+tasks.named('standaloneJar') {
+    dependsOn verify
+    from([license, veloxManifest, notice]) { into 'META-INF/velox' }
+}

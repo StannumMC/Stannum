@@ -56,6 +56,8 @@ def draft():
             f"Minecraft {mc} · Forge · Java 17\n\n{notes}\n\n"
             "Includes the startup agent and Velox native libraries for Windows and Linux x86-64. "
             "On supported clients, a local Java helper attaches the agent to the game JVM.\n\n"
+            f"Velox {props['veloxVersion']} (MPL-2.0, ABI {props['veloxAbi']}) · "
+            f"[Corresponding source](https://github.com/StannumMC/Velox/tree/{props['veloxCommit']})\n\n"
             f"Build {build_id} · Commit {sha}\n\nSHA-256: {digest}\n", encoding="utf-8")
         flags = ["--prerelease", "--latest=false"] if "-" in version else []
         print(gh("release", "create", tag, "--repo", repo, "--target", sha, "--draft",
