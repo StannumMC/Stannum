@@ -1,10 +1,13 @@
 modLoader = "javafml"
 loaderVersion = "[47,)"
 license = "Stannum License v1"
+issueTrackerURL = "https://github.com/StannumMC/Stannum/issues"
 
 [[mods]]
 modId = "stannum"
-version = "1.0.0"
+version = "${modVersion}"
+displayURL = "https://github.com/StannumMC/Stannum"
+authors = "Admilkk, Linxiaoyaa"
 displayName = "Stannum"
 displayTest = "IGNORE_ALL_VERSION"
 description = "Improves chunk loading, rendering and entity updates on Forge. Optimizations are selected for the installed mods and available hardware."
@@ -14,14 +17,14 @@ modId = "minecraft"
 mandatory = true
 versionRange = "[1.20.1,1.20.2)"
 ordering = "NONE"
-side = "CLIENT"
+side = "BOTH"
 
 [[dependencies.stannum]]
 modId = "forge"
 mandatory = true
 versionRange = "[47,)"
 ordering = "NONE"
-side = "CLIENT"
+side = "BOTH"
 
 [[dependencies.stannum]]
 modId = "modernfix"

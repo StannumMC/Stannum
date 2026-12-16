@@ -1,40 +1,53 @@
 name: Release
+run-name: Draft from Build ${{ inputs.build_id }}
 
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: 'Successful manual Build run ID on this commit (see the Build summary)'
+        type: string
+        required: true
+      sha256:
+        description: 'SHA-256 of the exact JAR tested in Minecraft'
+        type: string
+        required: true
+      changelog:
+        description: 'Player-facing changes and known issues. Review the draft before publishing.'
+        type: string
+        required: true
+      tested:
+        description: 'I verified this candidate in game and reviewed the supported environments.'
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
 
-jobs:
-  build:
-    uses: ./.github/workflows/build.yml
+concurrency:
+  group: stannum-release
+  cancel-in-progress: false
 
-  release:
-    needs: build
-    runs-on: ubuntu-latest
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    environment: github-release
+    timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - name: Require main and an accepted candidate
+        if: github.ref != 'refs/heads/main' || !inputs.tested
+        run: exit 1
+      - uses: actions/checkout@v6
         with:
-          name: stannum
-      - name: Publish GitHub release
+          persist-credentials: false
+      - name: Verify the candidate and create a draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=$GITHUB_REF_NAME
-          jar="stannum-1.20.1-${tag#v}.jar"
-          if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ || ! -f "$jar" ]]; then
-            echo "::error::Expected vMAJOR.MINOR.PATCH matching the version in mods.toml"
-            exit 1
-          fi
-          sha256sum --check SHA256SUMS
-          flags=()
-          if [[ $tag == *-* ]]; then
-            flags+=(--prerelease --latest=false)
-          fi
-          gh release create "$tag" "$jar" SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --title "Stannum $tag" "${flags[@]}"
+          BUILD_ID: ${{ inputs.build_id }}
+          TESTED_SHA256: ${{ inputs.sha256 }}
+          CHANGELOG: ${{ inputs.changelog }}
+        run: python3 .github/scripts/draft.py

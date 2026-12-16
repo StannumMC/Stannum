@@ -1,6 +1,6 @@
 // The mixins target runtime SRG names. Generate the same patched client as the launcher.
-def forge = '1.20.1-47.3.22'
-def client = '1.20.1-20230612.114412'
+def forge = "${minecraftVersion}-47.3.22"
+def client = "${minecraftVersion}-20230612.114412"
 def local = providers.gradleProperty('minecraftDir')
 def game = local.isPresent() ? file(local.get()) : layout.buildDirectory.dir('forge').get().asFile
 def libraries = new File(game, 'libraries')

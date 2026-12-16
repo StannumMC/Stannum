@@ -121,7 +121,13 @@ Java_io_github_stannummc_stannum_natives_NativeKernels_sortQuadsDirect
 
 客户端与独立服务端共用同一个 JAR。上表中的模组均为可选依赖，Stannum 会根据运行环境和模组版本选择适用的补丁。
 
-发布版内置 Windows 和 Linux x86-64 的原生加速库。
+发布版是一个 JAR，内含模组主体、启动 Agent 和 Windows、Linux x86-64 的 Velox 原生库。Forge 启动时会将模组主体释放到实例的 `cache/stannum` 目录。客户端在具备 `jdk.attach` 时还会调用本机 Java 辅助进程，为当前游戏加载启动 Agent。Agent 不可用时将跳过依赖它的优化。
+
+原生库从发行包提取到系统临时目录。排查启动问题时可用 `-Dstannum.startup.autoAttach=false` 关闭自动附加，用 `-Dstannum.native=false` 关闭原生加速。
+
+## 版本
+
+[Releases](https://github.com/StannumMC/Stannum/releases) 提供正式版和标记为 Pre-release 的测试版。带 `alpha` 后缀的是开发构建。更新时请移除旧版 Stannum 或落幕曲优化包，避免同时加载。
 
 ## 运行状态与问题排查
 

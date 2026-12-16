@@ -1,0 +1,44 @@
+name: Distribute to CurseForge
+run-name: CurseForge ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing published GitHub tag, e.g. v1.0.1 or v1.1.0-beta.1'
+        type: string
+        required: true
+      confirmed:
+        description: 'I checked the author dashboard for duplicates and confirmed packaging approval.'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: curseforge-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    environment: curseforge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require main and a manual review
+        if: github.ref != 'refs/heads/main' || !inputs.confirmed
+        run: exit 1
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify and submit the existing JAR for manual release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          PACKAGING_APPROVED: ${{ vars.CURSEFORGE_PACKAGING_APPROVED }}
+          PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: python3 .github/scripts/curseforge.py

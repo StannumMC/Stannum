@@ -1,0 +1,12 @@
+changelog:
+  categories:
+    - title: 性能改进
+      labels: [performance, perf]
+    - title: 兼容性
+      labels: [compatibility, compat]
+    - title: 问题修复
+      labels: [bug, fix]
+    - title: 新功能
+      labels: [enhancement, feature]
+    - title: 其他变更
+      labels: ['*']

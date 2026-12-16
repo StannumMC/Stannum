@@ -3,9 +3,24 @@ plugins {
 }
 
 group = 'io.github.stannummc'
-def metadata = file('src/main/resources/META-INF/mods.toml').getText('UTF-8')
-version = (metadata =~ /(?m)^version\s*=\s*"([^"]+)"/)[0][1]
-base.archivesName = 'stannum-1.20.1'
+def targetVersion = providers.gradleProperty('modVersion').get()
+def releaseVersion = providers.gradleProperty('releaseVersion').getOrElse('')
+def buildNumber = providers.gradleProperty('buildNumber').getOrElse('0')
+def commit = providers.gradleProperty('sourceCommit').getOrElse('')
+def baseVersion = ~/(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)/
+if (!(targetVersion ==~ baseVersion) || !(buildNumber ==~ /0|[1-9][0-9]*/)) {
+    throw new GradleException('Expected modVersion=X.Y.Z and a non-negative buildNumber')
+}
+if (commit && !(commit ==~ /[0-9a-f]{40}/)) {
+    throw new GradleException('sourceCommit must be a full Git commit SHA')
+}
+if (releaseVersion && releaseVersion != targetVersion &&
+        !(releaseVersion ==~ /\Q$targetVersion\E-(beta|rc)\.[1-9][0-9]*/)) {
+    throw new GradleException("Expected $targetVersion, $targetVersion-beta.N or $targetVersion-rc.N")
+}
+
+version = releaseVersion ?: "${targetVersion}-alpha.${buildNumber}"
+base.archivesName = "stannum-forge-${minecraftVersion}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
@@ -40,7 +55,16 @@ tasks.withType(Jar).configureEach {
     reproducibleFileOrder = true
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('LICENSE', 'LICENSE_CN')
-    manifest.attributes('Implementation-Version': project.version)
+    manifest.attributes('Implementation-Version': project.version, 'Minecraft-Version': minecraftVersion)
+    if (commit) manifest.attributes('Git-Commit': commit)
+}
+
+tasks.named('processResources') {
+    def artifactVersion = project.version.toString()
+    inputs.property('modVersion', artifactVersion)
+    filesMatching('META-INF/mods.toml') {
+        expand(modVersion: artifactVersion)
+    }
 }
 
 def agentJar = tasks.register('agentJar', Jar) {
@@ -105,7 +129,7 @@ def gameJar = tasks.named('jar', Jar) {
     manifest.attributes('MixinConfigs': 'stannum.mixins.json')
 }
 
-tasks.register('standaloneJar', Jar) {
+def standalone = tasks.register('standaloneJar', Jar) {
     from sourceSets.bootstrap.output
     from(agentJar) {
         into 'META-INF/stannum'
@@ -118,6 +142,14 @@ tasks.register('standaloneJar', Jar) {
     manifest.attributes('Automatic-Module-Name': 'io.github.stannummc.stannum.bootstrap')
 }
 
-tasks.named('assemble') { dependsOn 'standaloneJar' }
+tasks.named('assemble') { dependsOn standalone }
+
+// Only the selected version may leave this build, even after switching versions locally.
+tasks.register('stageDistribution', Sync) {
+    group = 'distribution'
+    description = 'Stage the standalone Forge mod for release verification.'
+    from standalone
+    into layout.buildDirectory.dir('distribution')
+}
 
 apply from: 'gradle/verification.gradle'

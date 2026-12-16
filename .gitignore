@@ -18,3 +18,4 @@ logs/
 .vscode/
 .lwjgl/
 .DS_Store
+__pycache__/
