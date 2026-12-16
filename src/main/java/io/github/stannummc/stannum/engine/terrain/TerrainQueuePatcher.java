@@ -52,7 +52,7 @@ public final class TerrainQueuePatcher {
     private static final String PROCESS_QUEUE_DESC =
             "(L" + VISITOR + ";L" + VIEWPORT + ";FZIL" + READER + ";L" + WRITER + ";)V";
     private static final String HOISTED_QUEUE_DESC =
-            "(L" + VISITOR + ";L" + VIEWPORT + ";FIL" + FAST_QUEUE + ";L" + FAST_QUEUE + ";)Z";
+            "(L" + VISITOR + ";L" + VIEWPORT + ";FIL" + FAST_QUEUE + ";L" + FAST_QUEUE + ";II)Z";
     private static final String FLEROVIUM_ANGLE_METHOD = "flerovium$processVisibilityByAngleOcculusion";
     private static final String FLEROVIUM_ANGLE_DESC = "(L" + VIEWPORT + ";L" + SECTION + ";J)J";
     private static final String HOISTED_WITH_INCOMING = "stannum$processQueueWithIncoming";
@@ -207,6 +207,23 @@ public final class TerrainQueuePatcher {
             head.add(new TypeInsnNode(INSTANCEOF, ADAPTIVE));
             head.add(new JumpInsnNode(IFEQ, fallback));
 
+            // Small waves stay in the original loop. Larger waves reuse the indices read here.
+            int endIndexSlot = processQueue.maxLocals;
+            int firstIndexSlot = endIndexSlot + 1;
+            head.add(new VarInsnNode(ALOAD, 5));
+            head.add(new TypeInsnNode(CHECKCAST, FAST_QUEUE));
+            head.add(new MethodInsnNode(INVOKEINTERFACE, FAST_QUEUE, "stannum$writeIndex", "()I", true));
+            head.add(new InsnNode(DUP));
+            head.add(new VarInsnNode(ISTORE, endIndexSlot));
+            head.add(new VarInsnNode(ALOAD, 5));
+            head.add(new TypeInsnNode(CHECKCAST, FAST_QUEUE));
+            head.add(new MethodInsnNode(INVOKEINTERFACE, FAST_QUEUE, "stannum$readIndex", "()I", true));
+            head.add(new InsnNode(DUP));
+            head.add(new VarInsnNode(ISTORE, firstIndexSlot));
+            head.add(new InsnNode(ISUB));
+            head.add(new IntInsnNode(BIPUSH, MIN_WAVE_SECTIONS));
+            head.add(new JumpInsnNode(IF_ICMPLT, fallback));
+
             // if (useOcclusionCulling) { ... } else { ... }
             head.add(new VarInsnNode(ILOAD, 3));
             head.add(new JumpInsnNode(IFEQ, checkNoIncoming));
@@ -220,6 +237,8 @@ public final class TerrainQueuePatcher {
             head.add(new TypeInsnNode(CHECKCAST, FAST_QUEUE));
             head.add(new VarInsnNode(ALOAD, 6));
             head.add(new TypeInsnNode(CHECKCAST, FAST_QUEUE));
+            head.add(new VarInsnNode(ILOAD, endIndexSlot));
+            head.add(new VarInsnNode(ILOAD, firstIndexSlot));
             head.add(new MethodInsnNode(INVOKESTATIC, CULLER, HOISTED_WITH_INCOMING, HOISTED_QUEUE_DESC, false));
             head.add(new JumpInsnNode(IFEQ, fallback));
             head.add(new InsnNode(RETURN));
@@ -235,6 +254,8 @@ public final class TerrainQueuePatcher {
             head.add(new TypeInsnNode(CHECKCAST, FAST_QUEUE));
             head.add(new VarInsnNode(ALOAD, 6));
             head.add(new TypeInsnNode(CHECKCAST, FAST_QUEUE));
+            head.add(new VarInsnNode(ILOAD, endIndexSlot));
+            head.add(new VarInsnNode(ILOAD, firstIndexSlot));
             head.add(new MethodInsnNode(INVOKESTATIC, CULLER, HOISTED_NO_INCOMING, HOISTED_QUEUE_DESC, false));
             head.add(new JumpInsnNode(IFEQ, fallback));
             head.add(new InsnNode(RETURN));
@@ -242,7 +263,8 @@ public final class TerrainQueuePatcher {
             head.add(fallback);
             stripFrames(processQueue);
             processQueue.instructions.insert(head);
-            processQueue.maxStack = Math.max(processQueue.maxStack, 6);
+            processQueue.maxStack = Math.max(processQueue.maxStack, 8);
+            processQueue.maxLocals = firstIndexSlot + 1;
         } catch (Throwable failure) {
             OptimizationWarnings.fallback("embeddium:TerrainQueuePatcher.patchProcessQueue",
                     target == null ? CULLER : target.name, failure);
@@ -263,33 +285,21 @@ public final class TerrainQueuePatcher {
                 null);
         InsnList out = m.instructions;
 
-        // Params: 0=visitor, 1=viewport, 2=searchDistance, 3=frame, 4=readQ, 5=writeQ
+        // Copy inputEnd to slot 8 before reusing slot 6 for the read array. Slot 7 is the read cursor.
         // Locals: 6=readElems, 7=r, 8=rEnd, 9=writeElems, 10=w, 11=wLimit,
         //         12=originX, 13=originY, 14=originZ, 15=section, 16=outgoing,
         //         17=adj, 18=visible, 19=caught, 20=safeBoxChunks, 21=outwardHint
         LabelNode waveStart = new LabelNode();
         LabelNode waveEnd = new LabelNode();
         LabelNode waveFailure = new LabelNode();
-        LabelNode retFalse = new LabelNode();
         LabelNode loop = new LabelNode();
         LabelNode loopEnd = new LabelNode();
         LabelNode hasCap = new LabelNode();
         LabelNode customFilter = new LabelNode();
         LabelNode filterReady = new LabelNode();
 
-        out.add(new VarInsnNode(ALOAD, 4));
-        out.add(new MethodInsnNode(INVOKEINTERFACE, FAST_QUEUE, "stannum$readIndex", "()I", true));
-        out.add(new VarInsnNode(ISTORE, 7));
-        out.add(new VarInsnNode(ALOAD, 4));
-        out.add(new MethodInsnNode(INVOKEINTERFACE, FAST_QUEUE, "stannum$writeIndex", "()I", true));
+        out.add(new VarInsnNode(ILOAD, 6));
         out.add(new VarInsnNode(ISTORE, 8));
-        // Small frontier waves keep the original loop and skip preparing the arrays and camera state.
-        out.add(new VarInsnNode(ILOAD, 8));
-        out.add(new VarInsnNode(ILOAD, 7));
-        out.add(new InsnNode(ISUB));
-        out.add(new IntInsnNode(BIPUSH, MIN_WAVE_SECTIONS));
-        out.add(new JumpInsnNode(IF_ICMPLT, retFalse));
-
         // Compute inscribed-cube safeBoxChunks when using Embeddium's default cylinder distance filter;
         // if any mod replaced DistanceFilterHolder.INSTANCE (or on forks without DistanceFilterHolder),
         // set safeBoxChunks = -1 so every section runs exact OcclusionCuller.isSectionVisible while
@@ -534,10 +544,6 @@ public final class TerrainQueuePatcher {
         commitQueueProgress(out);
         out.add(new VarInsnNode(ALOAD, 19));
         out.add(new InsnNode(ATHROW));
-
-        out.add(retFalse);
-        out.add(new InsnNode(ICONST_0));
-        out.add(new InsnNode(IRETURN));
 
         m.tryCatchBlocks.add(new TryCatchBlockNode(waveStart, waveEnd, waveFailure, null));
         m.maxStack = 6;

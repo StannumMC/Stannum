@@ -131,6 +131,8 @@ public final class TerrainQueuePatcherSmokeTest {
                 "One neighbor should fit without reserving six entries");
         check(neighbor.getIncomingDirections() == 1, "Opposite direction bit must remain intact");
 
+        verifyWaveThreshold(mergedQueue, culler, distanceHolder);
+
         // Check traversal parity at 20-RD scale, including both full and cylinder-boundary traversal.
         verify32kParityAndMicrobench(originalQueue, origRunner, origHarness, optimizedQueue, optRunner, optHarness);
 
@@ -145,6 +147,38 @@ public final class TerrainQueuePatcherSmokeTest {
         System.out.printf("PASS: traversal order preserved, queue expansions fell from %d to %d, "
                 + "32,768-section parity, Flerovium and exception ordering verified.%n",
                 originalGrowth, adaptiveGrowth);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyWaveThreshold(ClassNode queue, ClassNode culler, ClassNode distanceHolder) throws Exception {
+        ClassNode target = cloneNode(culler);
+        target.fields.add(new FieldNode(ACC_PUBLIC | ACC_STATIC, "enteredFastPath", "Z", null, null));
+        for (MethodNode method : target.methods) {
+            if (!method.name.equals("stannum$processQueueWithIncoming")
+                    && !method.name.equals("stannum$processQueueNoIncoming")) continue;
+            InsnList mark = new InsnList();
+            mark.add(new InsnNode(ICONST_1));
+            mark.add(new FieldInsnNode(PUTSTATIC, CULLER_INT, "enteredFastPath", "Z"));
+            method.instructions.insert(mark);
+        }
+        exposeProcessQueue(target);
+        FixtureLoader loader = new FixtureLoader(TerrainQueuePatcherSmokeTest.class.getClassLoader());
+        Class<?> queueType = loader.define(cloneNode(queue));
+        loader.define(cloneNode(distanceHolder));
+        var entered = loader.define(target).getField("enteredFastPath");
+        WaveRunner runner = loader.defineRunner("ThresholdRunner");
+        Viewport view = new Viewport((x, y, z, maxX, maxY, maxZ) -> false, new Vector3d(.37, .73, .19));
+        for (boolean incoming : new boolean[]{false, true}) {
+            for (int count : new int[]{0, 1, 7, 8, 16}) {
+                var input = (WriteQueue<RenderSection>) (WriteQueue<?>) writer(queueType, 32);
+                var output = (WriteQueue<RenderSection>) (WriteQueue<?>) writer(queueType, 32);
+                for (int i = 0; i < count; i++) input.enqueue(new RenderSection(null, i, 0, 0));
+                entered.setBoolean(null, false);
+                runner.run((section, visible) -> check(!visible, "Unexpected visible section"),
+                        view, 320f, incoming, 17, (ReadQueue<RenderSection>) input, output);
+                check(entered.getBoolean(null) == (count >= 8), "Unexpected fast path for wave size " + count);
+            }
+        }
     }
 
     private static void verify32kParityAndMicrobench(
