@@ -1,8 +1,0 @@
-{
-  "defaultMode": "performance",
-  "initialHeapMiB": 640,
-  "workingSetMiB": 5088,
-  "modes": [
-    {"id": "performance", "heapMiB": 4096, "processors": 0, "concurrentGcThreads": 3, "initiatingHeapOccupancyPercent": 45, "maxGcPauseMillis": 35, "explicitGcInvokesConcurrent": true}
-  ]
-}
