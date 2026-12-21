@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src=".github/assets/stannum.svg" alt="Stannum" width="96" height="96">
+
 # Stannum
 
 Forge 性能优化模组

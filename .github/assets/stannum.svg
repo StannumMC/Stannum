@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1100" viewBox="0 0 1100 1100" role="img" aria-labelledby="title">
+  <title id="title">Stannum</title>
+  <defs>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#01727d"/>
+      <stop offset=".25" stop-color="#02838d"/>
+      <stop offset=".5" stop-color="#02989f"/>
+      <stop offset=".75" stop-color="#02b2b7"/>
+      <stop offset="1" stop-color="#02ced0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1100" height="1100" fill="url(#teal)"/>
+  <path fill="#fff" d="
+    M457 220 H855 Q871 220 863 235
+    L769 391 Q761 404 748 404 H458 L441 445
+    L778 590 Q795 597 795 615 V704
+    Q795 712 789 719 L648 862 Q631 880 608 880
+    H245 Q229 880 237 865 L327 726 Q335 713 348 713
+    H613 L627 682 L285 549 Q269 543 269 526 V420
+    Q269 410 276 402 L418 238 Q434 220 457 220 Z"/>
+  <path fill="#b6edff" d="
+    M274 404 H458 L441 445 L283 532 Q269 540 269 526
+    V420 Q269 410 274 404 Z
+    M627 682 L780 605 Q795 598 795 615 V704
+    Q795 709 793 713 H613 Z"/>
+</svg>
