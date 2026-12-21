@@ -11,13 +11,18 @@ import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Slice;
 
 @Mixin(targets = "com.Polarice3.Goety.common.items.armor.CursedKnightArmor$1", remap = false)
 public abstract class GoetyRenderCursedKnightArmorMixin {
+    // Newer Goety bakes a different model before entering the legacy armor branch.
     @Redirect(
             method = "getHumanoidArmorModel",
+            slice = @Slice(from = @At(value = "FIELD",
+                    target = "Lcom/Polarice3/Goety/client/render/ModModelLayer;CURSED_KNIGHT_ARMOR_INNER:Lnet/minecraft/client/model/geom/ModelLayerLocation;")),
             at = @At(
                     value = "INVOKE",
+                    ordinal = 0,
                     target = "Lnet/minecraft/client/model/geom/EntityModelSet;m_171103_(Lnet/minecraft/client/model/geom/ModelLayerLocation;)Lnet/minecraft/client/model/geom/ModelPart;"
             ),
             remap = false

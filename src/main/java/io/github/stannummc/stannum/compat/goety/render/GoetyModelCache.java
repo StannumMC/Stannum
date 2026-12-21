@@ -77,7 +77,7 @@ public final class GoetyModelCache {
     private static WeakReference<EntityModelSet> cachedModelSetRef = new WeakReference<>(null);
     private static WeakReference<Object> cachedRootsMapRef = new WeakReference<>(null);
     private static final Map<CacheKey, CachedEntry<?>> RENDER_THREAD_MODELS = new HashMap<>(24);
-    private static Model pendingBakedModel;
+    private static CachedEntry<?> pendingBakedModel;
 
     // Render-thread-only lazy dummy BlockEntities for ModISTER
     private static final Map<Block, CryptChestBlockEntity> CRYPT_CHEST_BES = new WeakHashMap<>(4);
@@ -171,23 +171,22 @@ public final class GoetyModelCache {
         } else {
             entry.resetParts();
         }
-        pendingBakedModel = entry.model;
+        pendingBakedModel = entry;
         return entry.root;
     }
 
     /**
      * Step 2 of a zero-allocation {@code EntityModelSet.m_171103_} + {@code new Model(root)} redirect pair.
      */
-    @SuppressWarnings("unchecked")
     public static <M extends Model> M consumeModel(
             ModelPart root,
             Class<M> modelType,
             Function<ModelPart, M> fallbackFactory) {
         if (ENABLED && RenderSystem.isOnRenderThread()) {
-            Model stashed = pendingBakedModel;
+            CachedEntry<?> stashed = pendingBakedModel;
             pendingBakedModel = null;
-            if (modelType.isInstance(stashed)) {
-                return (M) stashed;
+            if (stashed != null && stashed.root == root && modelType.isInstance(stashed.model)) {
+                return modelType.cast(stashed.model);
             }
         }
         return fallbackFactory.apply(root);

@@ -1,8 +1,23 @@
 package io.github.stannummc.stannum.engine;
 
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
+
 import java.util.List;
 
+import static io.github.stannummc.stannum.engine.BytecodeInstructions.*;
+import static org.objectweb.asm.Opcodes.*;
+
 final class GoetyRenderMixins {
+    private static final String ARMOR_METHOD = "(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;"
+            + "Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/client/model/HumanoidModel;)Lnet/minecraft/client/model/HumanoidModel;";
+    private static final String MODEL_PACKAGE = "com/Polarice3/Goety/client/render/model/";
+    private static final String MODEL_CTOR = "(Lnet/minecraft/client/model/geom/ModelPart;)V";
+    private static final String KNIGHT_MODEL = "CursedKnightArmorModel";
+    private static final String NEW_KNIGHT_MODEL = "CursedKnightArmorNewModel";
+
     private static final String[] GOETY_COMMON_SETUP_ANIM_MODELS = {
             "ArmoredIllagerModel", "BeastHeadModel", "BlackBeastModel", "BlackguardModel",
             "BlastlingModel", "BoundIllagerAnimatedModel", "CarrionMaggotModel", "CrusherModel",
@@ -46,6 +61,52 @@ final class GoetyRenderMixins {
 
     private GoetyRenderMixins() {}
 
+    private static boolean armorLayout(BytecodeProbe probe, String armor, String... models) {
+        String owner = "com.Polarice3.Goety.common.items.armor." + armor + "$1";
+        for (String model : models) {
+            if (!probe.hasMethod(MODEL_PACKAGE + model, "<init>", MODEL_CTOR)
+                    || !probe.methodCallsOnce(owner, "getHumanoidArmorModel", ARMOR_METHOD,
+                            INVOKESPECIAL, MODEL_PACKAGE + model, "<init>", MODEL_CTOR)) {
+                return false;
+            }
+        }
+        return probe.resolveMethod(owner, "getHumanoidArmorModel", ARMOR_METHOD,
+                method -> method.name.equals("getHumanoidArmorModel") && matchesArmorBakes(method, models)) != null;
+    }
+
+    // Each bake must feed the matching constructor, in order, through the same local variable.
+    private static boolean matchesArmorBakes(MethodNode method, String[] models) {
+        var instructions = BytecodeInstructions.of(method);
+        var code = instructions.code();
+        var bake = member(INVOKEVIRTUAL, "net/minecraft/client/model/geom/EntityModelSet", "m_171103_",
+                "(Lnet/minecraft/client/model/geom/ModelLayerLocation;)Lnet/minecraft/client/model/geom/ModelPart;");
+        int index = 0;
+        for (int i = 0; i < code.length; i++) {
+            if (!bake.test(code[i])) continue;
+            if (index == models.length || i + 1 == code.length || !(code[i + 1] instanceof VarInsnNode root)) {
+                return false;
+            }
+            String name = models[index++];
+            if (name.equals(KNIGHT_MODEL) || name.equals(NEW_KNIGHT_MODEL)) {
+                String layer = name.equals(KNIGHT_MODEL) ? "CURSED_KNIGHT_ARMOR" : "CURSED_KNIGHT_ARMOR_NEW";
+                if (i < 3 || !armorLayer(code[i - 3], layer + "_INNER")
+                        || !armorLayer(code[i - 1], layer + "_OUTER")) return false;
+            }
+            String model = MODEL_PACKAGE + name;
+            if (!instructions.matches(i, List.of(bake, opcode(ASTORE),
+                    n -> n instanceof TypeInsnNode type && type.getOpcode() == NEW && type.desc.equals(model),
+                    opcode(DUP), variable(ALOAD, root.var), member(INVOKESPECIAL, model, "<init>", MODEL_CTOR)))) {
+                return false;
+            }
+        }
+        return index == models.length;
+    }
+
+    private static boolean armorLayer(AbstractInsnNode node, String name) {
+        return member(GETSTATIC, "com/Polarice3/Goety/client/render/ModModelLayer", name,
+                "Lnet/minecraft/client/model/geom/ModelLayerLocation;").test(node);
+    }
+
     static void register(MixinModule.Builder module) {
         String modelCacheProp = "stannum.goetyModelCache";
         String trackerProp = "stannum.goetyEntityTracker";
@@ -88,24 +149,21 @@ final class GoetyRenderMixins {
                                 "renderItemSkull", null,
                                 "net/minecraft/client/model/geom/EntityModelSet", "m_171103_",
                                 "(Lnet/minecraft/client/model/geom/ModelLayerLocation;)Lnet/minecraft/client/model/geom/ModelPart;"))
-                .group(List.of(
-                        "GoetyRenderBlackIronArmorMixin",
-                        "GoetyRenderCursedKnightArmorMixin",
-                        "GoetyRenderCursedPaladinArmorMixin",
-                        "GoetyRenderDarkArmorMixin"
-                ), modelCacheProp, p ->
-                        p.hasMethod("com.Polarice3.Goety.common.items.armor.BlackIronArmor$1", "getHumanoidArmorModel", null)
-                                && p.hasMethod("com.Polarice3.Goety.common.items.armor.CursedKnightArmor$1", "getHumanoidArmorModel", null)
-                                && p.hasMethod("com.Polarice3.Goety.common.items.armor.CursedPaladinArmor$1", "getHumanoidArmorModel", null)
-                                && p.hasMethod("com.Polarice3.Goety.common.items.armor.DarkArmor$1", "getHumanoidArmorModel", null)
+                .mixin("GoetyRenderBlackIronArmorMixin", modelCacheProp,
+                        p -> armorLayout(p, "BlackIronArmor", "BlackIronArmorModel"))
+                .mixin("GoetyRenderCursedKnightArmorMixin", modelCacheProp,
+                        p -> armorLayout(p, "CursedKnightArmor", KNIGHT_MODEL)
+                                || armorLayout(p, "CursedKnightArmor", NEW_KNIGHT_MODEL, KNIGHT_MODEL))
+                .mixin("GoetyRenderCursedKnightNewArmorMixin", modelCacheProp,
+                        p -> armorLayout(p, "CursedKnightArmor", NEW_KNIGHT_MODEL, KNIGHT_MODEL))
+                .mixin("GoetyRenderCursedPaladinArmorMixin", modelCacheProp,
+                        p -> armorLayout(p, "CursedPaladinArmor", "CursedPaladinArmorModel"))
+                .mixin("GoetyRenderDarkArmorMixin", modelCacheProp,
+                        p -> armorLayout(p, "DarkArmor", "DarkArmorModel")
                                 && p.hasField("com.Polarice3.Goety.client.render.model.DarkArmorModel", "cape",
                                 "Lnet/minecraft/client/model/geom/ModelPart;"))
-                .mixin("GoetyRenderMaleficHelmMixin", modelCacheProp, p ->
-                        p.methodCalls("com.Polarice3.Goety.common.items.armor.MaleficHelm$1",
-                                "getHumanoidArmorModel", null,
-                                "net/minecraft/client/model/geom/EntityModelSet", "m_171103_",
-                                "(Lnet/minecraft/client/model/geom/ModelLayerLocation;)Lnet/minecraft/client/model/geom/ModelPart;")
-                                && p.hasClass("com.Polarice3.Goety.client.render.model.MaleficHelmModel"))
+                .mixin("GoetyRenderMaleficHelmMixin", modelCacheProp,
+                        p -> armorLayout(p, "MaleficHelm", "MaleficHelmModel"))
                 .group(List.of("GoetyRenderWearMixin", "GoetyRenderCuriosTextureMixin"), modelCacheProp, p ->
                         p.hasClass("top.theillusivec4.curios.api.client.ICurioRenderer")
                                 && p.methodCalls("com.Polarice3.Goety.client.render.WearRenderer",

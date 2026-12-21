@@ -49,7 +49,7 @@ import java.util.zip.ZipInputStream;
 
 public final class StannumEngineAndCompatSmokeTest {
     private static final long MIB = 1024L * 1024L;
-    private static final int REGISTERED_MIXINS = 417;
+    private static final int REGISTERED_MIXINS = 418;
     private static final Set<String> NATIVE_ONLY_STOCK = Set.of(
             "minecraft:BatchNoiseChunkAccessMixin+BatchNoiseSliceProviderMixin+BatchNoiseMixin",
             "embeddium:NativeMeshUnpackMixin",
@@ -761,6 +761,7 @@ public final class StannumEngineAndCompatSmokeTest {
                     "shouldersurfing:ShoulderSurfing5CrosshairMixin",
                     "shouldersurfing:ShoulderSurfing5AimingMixin",
                     "goety:GoetyRenderGraveMonstrosityHeadMixin",
+                    "goety:GoetyRenderCursedKnightNewArmorMixin",
                     "goety:GoetyRenderMaleficHelmMixin",
                     "goety:GoetyClientPlinthHooksMixin",
                     "goety:GoetyRenderModernModelPoseResetMixin+GoetyRenderModernEntityModelPoseResetMixin+GoetyRenderSarcophagusMixin",
@@ -790,7 +791,7 @@ public final class StannumEngineAndCompatSmokeTest {
                                 ? MixinModule.Status.ACTIVE : MixinModule.Status.SKIPPED_UPSTREAM_CHANGED),
                         "Unexpected native-only Mixin state for " + unit);
             }
-            check(actualUpstreamSkips.equals(expectedSkips) && eval.skippedUpstreamCount() == 28 + missingNativeMixins(),
+            check(actualUpstreamSkips.equals(expectedSkips) && eval.skippedUpstreamCount() == 29 + missingNativeMixins(),
                     "Unexpected stock 1.6.8 compatibility skips: " + actualUpstreamSkips);
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
             System.out.println("  Verified the reference modpack: detected " + eval.detectedModsCount() + "/64 mods, "
@@ -1158,7 +1159,7 @@ public final class StannumEngineAndCompatSmokeTest {
             check(eval.containsMixin("SbmV1BedrockBoneMixin") && !eval.containsMixin("SbmV1LegacyBedrockBoneMixin"),
                     "SBM 2.5.1 must select SbmV1BedrockBoneMixin and leave SbmV1LegacyBedrockBoneMixin standby");
             check(eval.activeMixinsCount() == 374 - missingNativeMixins()
-                            && eval.skippedUpstreamCount() == 29 + missingNativeMixins(),
+                            && eval.skippedUpstreamCount() == 30 + missingNativeMixins(),
                     "Unexpected active/standby Mixins on 1.6.8 + SBW 0.8.9.2: "
                             + eval.activeMixinsCount() + " statuses=" + eval.unitStatuses());
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
@@ -1225,8 +1226,8 @@ public final class StannumEngineAndCompatSmokeTest {
                         "SBW 0.8.8 must skip 0.8.9+-only Mixin cleanly: " + m);
             }
             check(eval.activeMixinsCount() == 365 - missingNativeMixins()
-                            && eval.skippedUpstreamCount() == 33 + missingNativeMixins(),
-                    "Expected 364 active & 33 adapted/standby skips on SBW 0.8.8, got active="
+                            && eval.skippedUpstreamCount() == 34 + missingNativeMixins(),
+                    "Unexpected Mixin counts on SBW 0.8.8: active="
                             + eval.activeMixinsCount() + " upstream=" + eval.skippedUpstreamCount());
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
             System.out.println("  Verified reference pack + Superb Warfare 0.8.8: detected "
