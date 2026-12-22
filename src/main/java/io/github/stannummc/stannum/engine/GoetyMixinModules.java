@@ -1,11 +1,23 @@
 package io.github.stannummc.stannum.engine;
 
+import io.github.stannummc.stannum.engine.render.ModelPoseResetPatcher;
+
 import java.util.List;
 
 final class GoetyMixinModules {
     static final String SOUL_ENERGY_HELPER = "com.Polarice3.Goety.utils.SEHelper";
 
     private GoetyMixinModules() {}
+
+    // 2.5.61 resolves reserved focuses and updates the holder's focus state during the lookup.
+    static boolean usesLegacyFocus(BytecodeProbe probe, String name, String descriptor) {
+        String wand = "com/Polarice3/Goety/api/items/magic/IWand";
+        return probe.methodCalls("com.Polarice3.Goety.utils.WandUtil", name, descriptor, wand,
+                "getFocus", "(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/ItemStack;")
+                && !probe.methodCalls("com.Polarice3.Goety.utils.WandUtil", name, descriptor, wand,
+                "resolveFocus", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)"
+                        + "Lnet/minecraft/world/item/ItemStack;");
+    }
 
     static MixinModule goety() {
         MixinModule.Builder module = MixinModule.forMod("goety", "goety", "Goety", "goety")
@@ -227,8 +239,17 @@ final class GoetyMixinModules {
                                 && p.hasMethod(witherMissile, "m_8119_", "()V")
                                 && p.hasMethod(witherMissile, "m_5603_", "(Lnet/minecraft/world/entity/Entity;)Z"))
                 .mixin("GoetyCataclysmModelPoseResetMixin", "stannum.fastModelPartReset", p -> {
+                    String part = "net/minecraft/client/model/geom/ModelPart";
+                    String stream = "()Ljava/util/stream/Stream;";
                     for (String model : hierarchicalModels) {
-                        if (!p.hasClass(model)) {
+                        String method = p.hasMethod(model, "setupAnim", null) ? "setupAnim" : "m_6973_";
+                        // 1.6.4's FlareBomb has no traversal. The optional redirect is a no-op there.
+                        if (model.endsWith(".FlareBombModel") && method.equals("setupAnim")
+                                && !p.methodCalls(model, method, null, part, "m_171331_", stream)) {
+                            continue;
+                        }
+                        if (!p.methodCallsOnce(model, method, null, part, "m_171331_", stream)
+                                || !ModelPoseResetPatcher.matches(p, model)) {
                             return false;
                         }
                     }
@@ -277,7 +298,8 @@ final class GoetyMixinModules {
         return MixinModule.forMod("goetydargui", "goetydargui", "Goety Dark Altar GUI", "goetydargui")
                 .anchors("com.luoyanyuchen.goetydargui.GoetyDarGui", menu)
                 .mixin("GoetyDarGuiScreenBakeMixin", "stannum.goetyDarGuiBakedScreen", p ->
-                        p.hasMethod(screen, "m_7286_", "(Lnet/minecraft/client/gui/GuiGraphics;FII)V")
+                        p.methodCallsOnce(screen, "m_7286_", "(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
+                                screen, "drawOuterFrame", "(Lnet/minecraft/client/gui/GuiGraphics;II)V")
                                 && p.hasMethod(screen, "renderAltarItem",
                                 "(Lnet/minecraft/client/gui/GuiGraphics;II)V")
                                 && p.hasField(menu, "PEDESTAL_SLOT_POSITIONS", "[[I"))

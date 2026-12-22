@@ -120,10 +120,13 @@ final class CreatureMixinModules {
 
     static MixinModule legendaryMonsters() {
         return MixinModule.forMod("legendary_monsters", "legendarymonsters", "Legendary Monsters", "legendary_monsters")
-                .anchors(ModelPoseResetPatcher.LEGENDARY_MONSTERS)
+                .anchors(ModelPoseResetPatcher.LEGENDARY_MONSTERS, ModelPoseResetPatcher.LEGENDARY_MONSTERS_MODERN)
                 .mixin("LegendaryMonstersModelPoseResetMixin", ModelPoseResetPatcher.PROPERTY,
                         p -> ModelPoseResetPatcher.matchesAccess(p)
                                 && ModelPoseResetPatcher.matches(p, ModelPoseResetPatcher.LEGENDARY_MONSTERS))
+                .mixin("LegendaryMonstersModernModelPoseResetMixin", ModelPoseResetPatcher.PROPERTY,
+                        p -> ModelPoseResetPatcher.matchesAccess(p)
+                                && ModelPoseResetPatcher.matches(p, ModelPoseResetPatcher.LEGENDARY_MONSTERS_MODERN))
                 .build();
     }
 

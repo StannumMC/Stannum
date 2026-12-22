@@ -22,8 +22,12 @@ import io.github.stannummc.stannum.engine.terrain.TerrainQueuePatcher;
 import io.github.stannummc.stannum.engine.terrain.XhfpTerrainBatchPatcher;
 import io.github.stannummc.stannum.natives.NativeKernels;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.LdcInsnNode;
 
 import java.util.List;
+
+import static io.github.stannummc.stannum.engine.BytecodeInstructions.member;
+import static io.github.stannummc.stannum.engine.BytecodeInstructions.opcode;
 
 final class RenderMixinModules {
     private RenderMixinModules() {}
@@ -179,7 +183,22 @@ final class RenderMixinModules {
                         p.hasMethod(fastModels, "canUseOnChests", "()Z"))
                 .mixin("EmbeddiumPlusWhitelistLogMixin", WhitelistLogPatcher.PROPERTY, WhitelistLogPatcher::matches)
                 .mixin("ChlorideFastBlocksMixin", p ->
-                        p.hasMethod(chlorideBlocks, "canUseOnChests", "()Z"))
+                        p.resolveMethod(chlorideBlocks, "canUseOnChests", "()Z", method -> {
+                            // Chloride 2 caches its own policy. Only replace the old uncached check.
+                            var body = BytecodeInstructions.of(method);
+                            return method.name.equals("canUseOnChests")
+                                    && (method.access & Opcodes.ACC_STATIC) != 0 && method.tryCatchBlocks.isEmpty()
+                                    && body.code().length == 7
+                                    && body.matches(0, List.of(
+                                            node -> node instanceof LdcInsnNode ldc && "enhancedblockentities".equals(ldc.cst),
+                                            member(Opcodes.INVOKESTATIC, "me/srrapero720/chloride/Chloride",
+                                                    "installed", "(Ljava/lang/String;)Z"),
+                                            opcode(Opcodes.IFNE)))
+                                    && body.matches(3, List.of(opcode(Opcodes.ICONST_1), opcode(Opcodes.GOTO)))
+                                    && body.code()[5].getOpcode() == Opcodes.ICONST_0
+                                    && body.code()[6].getOpcode() == Opcodes.IRETURN
+                                    && body.jumpsTo(2, 5) && body.jumpsTo(4, 6);
+                        }) != null)
                 .build();
     }
 

@@ -242,7 +242,8 @@ final class GoetyEventMixins {
                     return p.hasMethod(wandUtil, "findWand", livingToStack)
                             && p.hasMethod(wandUtil, "findWandOnHand", handToStack)
                             && p.methodCalls(wandUtil, "findFocus", livingToStack, wandUtil, "findWand", livingToStack)
-                            && p.hasMethod(wandUtil, "findFocusOnHand", handToStack)
+                            && GoetyMixinModules.usesLegacyFocus(p, "findFocus", livingToStack)
+                            && GoetyMixinModules.usesLegacyFocus(p, "findFocusOnHand", handToStack)
                             && p.hasMethod(wandUtil, "getSpell",
                             "(Lnet/minecraft/world/entity/LivingEntity;)Lcom/Polarice3/Goety/api/magic/ISpell;")
                             && p.hasMethod(wandUtil, "getSpellOnHand",

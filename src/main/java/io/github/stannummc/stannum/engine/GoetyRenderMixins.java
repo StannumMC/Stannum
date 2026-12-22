@@ -247,12 +247,12 @@ final class GoetyRenderMixins {
                                 "Lnet/minecraft/tags/TagKey;")
                                 && p.hasMethod("com.Polarice3.Goety.client.events.ClientEvents", "RenderWorldLast",
                                 "(Lnet/minecraftforge/client/event/RenderLevelStageEvent;)V"))
-                .group(List.of("GoetyClientWandFocusCacheMixin", "GoetyClientCommandHornCacheMixin"),
-                        frameCacheProp, p ->
-                                p.hasMethod("com.Polarice3.Goety.utils.WandUtil", "findFocus",
-                                        "(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;")
-                                        && p.hasMethod("com.Polarice3.Goety.common.items.magic.CommandHorn", "getEntities",
-                                        "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;)Ljava/util/List;"))
+                .mixin("GoetyClientWandFocusCacheMixin", frameCacheProp, p ->
+                        GoetyMixinModules.usesLegacyFocus(p, "findFocus",
+                                "(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"))
+                .mixin("GoetyClientCommandHornCacheMixin", frameCacheProp, p ->
+                        p.hasMethod("com.Polarice3.Goety.common.items.magic.CommandHorn", "getEntities",
+                                "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;)Ljava/util/List;"))
                 .mixin("GoetyClientPlinthHooksMixin", "stannum.goetyPlinthPeek", p ->
                         p.hasField("net.minecraft.world.entity.Entity", "persistentData", "Lnet/minecraft/nbt/CompoundTag;")
                                 && p.hasMethod("com.Polarice3.Goety.common.blocks.entities.PlinthHooks",
@@ -384,18 +384,19 @@ final class GoetyRenderMixins {
                                         + "Lcom/Polarice3/Goety/utils/TrailEffect$TrailOffsetFunction;ZZFFFFFFFFI)V"))
                 .group(List.of(
                         "GoetyGuiSoulEnergyMixin",
-                        "GoetyGuiCurrentFocusMixin",
                         "GoetyGuiRadialMenuMixin"
                 ), p ->
                         p.methodCalls("com.Polarice3.Goety.client.gui.overlay.SoulEnergyGui", "drawHUD",
                                 "(Lnet/minecraftforge/client/gui/overlay/ForgeGui;Lnet/minecraft/client/gui/GuiGraphics;FII)V",
                                 "com/Polarice3/Goety/utils/TotemFinder", "FindTotem",
                                 "(Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/item/ItemStack;")
-                                && p.hasField("com.Polarice3.Goety.client.gui.overlay.CurrentFocusGui",
+                                && p.hasMethod("com.Polarice3.Goety.client.gui.radial.GenericRadialMenu", "drawPieArc",
+                                "(Lcom/mojang/blaze3d/vertex/BufferBuilder;FFFFFFFI)V"))
+                .mixin("GoetyGuiCurrentFocusMixin", p ->
+                        p.hasField("com.Polarice3.Goety.client.gui.overlay.CurrentFocusGui",
                                 "minecraft", "Lnet/minecraft/client/Minecraft;")
                                 && p.hasMethod("com.Polarice3.Goety.client.gui.overlay.CurrentFocusGui", "drawHUD",
                                 "(Lnet/minecraftforge/client/gui/overlay/ForgeGui;Lnet/minecraft/client/gui/GuiGraphics;FII)V")
-                                && p.hasMethod("com.Polarice3.Goety.client.gui.radial.GenericRadialMenu", "drawPieArc",
-                                "(Lcom/mojang/blaze3d/vertex/BufferBuilder;FFFFFFFI)V"));
+                                && !p.hasField("com.Polarice3.Goety.utils.FocusReservation", "renderUndimmed", "Z"));
     }
 }

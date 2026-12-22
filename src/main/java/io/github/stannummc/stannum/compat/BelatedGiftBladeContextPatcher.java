@@ -2,10 +2,12 @@ package io.github.stannummc.stannum.compat;
 
 import io.github.stannummc.stannum.engine.BytecodeInstructions;
 import io.github.stannummc.stannum.engine.BytecodeProbe;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -47,6 +49,9 @@ public final class BelatedGiftBladeContextPatcher {
             if (probe == null) {
                 return false;
             }
+            if (matchesFrameStack(probe.findClass(TARGET))) {
+                return true;
+            }
             return probe.hasField(TARGET, "CONTEXTS", "Ljava/lang/ThreadLocal;")
                     && probe.resolveMethod(TARGET, "enter", ENTER_DESC,
                             BelatedGiftBladeContextPatcher::matchesEnter) != null
@@ -80,6 +85,16 @@ public final class BelatedGiftBladeContextPatcher {
                     supports = method;
                 }
             }
+            // 1.1 keeps per-frame blade, lighting and suppression state in its own deque.
+            // Keep the empty deque after poll() clears the last frame, never the frame itself.
+            if (exit != null && matchesFrameStack(target)) {
+                AbstractInsnNode[] code = BytecodeInstructions.of(exit).code();
+                for (int i = 7; i < 12; i++) {
+                    exit.instructions.remove(code[i]);
+                }
+                return true;
+            }
+
             // Atomic validation: verify ALL three methods match unmodified upstream structure before mutating any.
             if (enter == null || exit == null || supports == null
                     || !matchesEnter(enter)
@@ -124,6 +139,35 @@ public final class BelatedGiftBladeContextPatcher {
         prefix.add(new InsnNode(POP));
         method.instructions.insert(prefix);
         method.maxStack = Math.max(method.maxStack, 2);
+    }
+
+    private static boolean matchesFrameStack(ClassNode target) {
+        if (target == null || !TARGET_INTERNAL.equals(target.name)) return false;
+        int flags = ACC_PRIVATE | ACC_STATIC | ACC_FINAL;
+        if (target.fields.stream().noneMatch(f -> "CONTEXTS".equals(f.name)
+                && "Ljava/lang/ThreadLocal;".equals(f.desc) && (f.access & flags) == flags)) return false;
+        boolean init = false, exit = false, frame = false;
+        for (MethodNode method : target.methods) {
+            if ("<clinit>".equals(method.name)) {
+                var body = BytecodeInstructions.of(method);
+                init = method.tryCatchBlocks.isEmpty() && body.code().length == 4 && body.matches(0, List.of(
+                        node -> node instanceof InvokeDynamicInsnNode indy
+                                && BytecodeInstructions.LAMBDA_METAFACTORY.equals(indy.bsm)
+                                && "get".equals(indy.name) && "()Ljava/util/function/Supplier;".equals(indy.desc)
+                                && indy.bsmArgs.length == 3
+                                && new Handle(H_NEWINVOKESPECIAL, "java/util/ArrayDeque", "<init>", "()V", false)
+                                        .equals(indy.bsmArgs[1]),
+                        member(INVOKESTATIC, "java/lang/ThreadLocal", "withInitial",
+                                "(Ljava/util/function/Supplier;)Ljava/lang/ThreadLocal;"),
+                        member(PUTSTATIC, TARGET_INTERNAL, "CONTEXTS", "Ljava/lang/ThreadLocal;"),
+                        opcode(RETURN)));
+            } else if ("exit".equals(method.name) && EXIT_DESC.equals(method.desc)) {
+                exit = method.tryCatchBlocks.isEmpty() && matchesExit(method);
+            } else if ("enter".equals(method.name) && ("(" + DISPLAY_CONTEXT_DESC + "Z)V").equals(method.desc)) {
+                frame = (method.access & ACC_STATIC) != 0;
+            }
+        }
+        return init && exit && frame;
     }
 
     private static boolean matchesEnter(MethodNode method) {

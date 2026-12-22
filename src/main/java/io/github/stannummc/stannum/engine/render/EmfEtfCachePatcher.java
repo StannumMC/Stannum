@@ -73,6 +73,8 @@ public final class EmfEtfCachePatcher {
     public static final String ETF_UTILS2 = "traben.entity_texture_features.utils.ETFUtils2";
     public static final String ETF_API = "traben.entity_texture_features.ETFApi";
     public static final String ETF_MIXIN_IDENTIFIER = "traben.entity_texture_features.mixin.MixinIdentifier";
+    public static final String ETF_MIXIN_IDENTIFIER_V7 = "traben.entity_texture_features.mixin.mixins.MixinIdentifier";
+    private static final String ETF_PATH_HANDLER = "etf$illegalPathOverride";
     public static final String FTB_MIXIN_RESOURCE_LOCATION =
             "dev.ftb.mods.ftblibrary.core.mixin.common.ResourceLocationMixin";
     public static final String FTB_STRING_UTILS_INT = "dev/ftb/mods/ftblibrary/util/StringUtils";
@@ -231,10 +233,21 @@ public final class EmfEtfCachePatcher {
         if (probe == null) {
             return false;
         }
-        return probe.hasMethod(RESOURCE_LOCATION, "m_135841_", "(Ljava/lang/String;)Z")
-                && probe.hasMethod(RESOURCE_LOCATION, "m_135828_", "(C)Z")
-                && probe.resolveMethod(ETF_MIXIN_IDENTIFIER, "etf$illegalPathOverride", STRING_CIR_HANDLER_DESC,
-                        EmfEtfCachePatcher::isNoOpOnTrueReturnHandler) != null;
+        if (!probe.hasMethod(RESOURCE_LOCATION, "m_135841_", "(Ljava/lang/String;)Z")
+                || !probe.hasMethod(RESOURCE_LOCATION, "m_135828_", "(C)Z")) {
+            return false;
+        }
+        // ETF 7 moved its mixins. Reject an ambiguous two-version classpath instead of
+        // assuming which handler Mixin will weave; the exact no-side-effects guard stays intact.
+        String owner = null;
+        for (String candidate : List.of(ETF_MIXIN_IDENTIFIER, ETF_MIXIN_IDENTIFIER_V7)) {
+            if (probe.hasClass(candidate)) {
+                if (owner != null) return false;
+                owner = candidate;
+            }
+        }
+        return owner != null && probe.resolveMethod(owner, ETF_PATH_HANDLER, STRING_CIR_HANDLER_DESC,
+                method -> ETF_PATH_HANDLER.equals(method.name) && isNoOpOnTrueReturnHandler(method)) != null;
     }
 
     public static boolean matchesOuterWrapped(BytecodeProbe probe) {
@@ -636,8 +649,11 @@ public final class EmfEtfCachePatcher {
         // Locate the unique merged ETF MixinIdentifier handler and prove it is a no-op when returnValue == true.
         MethodNode etfHandler = null;
         for (MethodNode m : target.methods) {
+            // ETF 7 also merges allowPathAndLog with the same descriptor as its injector.
             if ((m.access & ACC_STATIC) != 0 && STRING_CIR_HANDLER_DESC.equals(m.desc)
-                    && ETF_MIXIN_IDENTIFIER.equals(mergedOwner(m))) {
+                    && m.name.endsWith("$" + ETF_PATH_HANDLER)
+                    && (ETF_MIXIN_IDENTIFIER.equals(mergedOwner(m))
+                        || ETF_MIXIN_IDENTIFIER_V7.equals(mergedOwner(m)))) {
                 if (etfHandler != null || !isNoOpOnTrueReturnHandler(m)) {
                     return false;
                 }

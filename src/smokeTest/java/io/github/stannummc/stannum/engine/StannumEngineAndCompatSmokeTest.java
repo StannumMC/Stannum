@@ -49,7 +49,7 @@ import java.util.zip.ZipInputStream;
 
 public final class StannumEngineAndCompatSmokeTest {
     private static final long MIB = 1024L * 1024L;
-    private static final int REGISTERED_MIXINS = 418;
+    private static final int REGISTERED_MIXINS = 419;
     private static final Set<String> NATIVE_ONLY_STOCK = Set.of(
             "minecraft:BatchNoiseChunkAccessMixin+BatchNoiseSliceProviderMixin+BatchNoiseMixin",
             "embeddium:NativeMeshUnpackMixin",
@@ -754,6 +754,7 @@ public final class StannumEngineAndCompatSmokeTest {
             Set<String> expectedModernCompanionSkips = Set.of(
                     "embeddium:PhysicsModelVertexCallbackMixin",
                     "embeddiumplus:ChlorideFastBlocksMixin",
+                    "legendary_monsters:LegendaryMonstersModernModelPoseResetMixin",
                     "irons_spellbooks:CauldronRecipeLookupModernMixin",
                     "eclipticseasons:EclipticSeasonsExtraModelMixin",
                     "shouldersurfing:ShoulderSurfing5DynamicOffsetsMixin",
@@ -791,7 +792,7 @@ public final class StannumEngineAndCompatSmokeTest {
                                 ? MixinModule.Status.ACTIVE : MixinModule.Status.SKIPPED_UPSTREAM_CHANGED),
                         "Unexpected native-only Mixin state for " + unit);
             }
-            check(actualUpstreamSkips.equals(expectedSkips) && eval.skippedUpstreamCount() == 29 + missingNativeMixins(),
+            check(actualUpstreamSkips.equals(expectedSkips) && eval.skippedUpstreamCount() == 30 + missingNativeMixins(),
                     "Unexpected stock 1.6.8 compatibility skips: " + actualUpstreamSkips);
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
             System.out.println("  Verified the reference modpack: detected " + eval.detectedModsCount() + "/64 mods, "

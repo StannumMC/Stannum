@@ -28,6 +28,7 @@ import static org.objectweb.asm.Opcodes.*;
 public final class ModelPoseResetPatcher {
     public static final String PROPERTY = "stannum.modelPoseReset";
     public static final String LEGENDARY_MONSTERS = "net.miauczel.legendary_monsters.entity.client.HauntedGuardModel";
+    public static final String LEGENDARY_MONSTERS_MODERN = "net.miauczel.legendary_monsters.entity.client.Model.HauntedGuardModel";
     public static final String CATACLYSM = "com.github.L_Ender.cataclysm.client.model.entity.Maledictus_Model";
 
     private static final String PART = "net/minecraft/client/model/geom/ModelPart";

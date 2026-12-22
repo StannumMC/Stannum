@@ -432,10 +432,18 @@ final class PlatformMixinModules {
                                         + "Ljava/util/function/Predicate;)Ljava/util/Collection;"))
                 .mixin("SurfaceRuleBiomeSupplierMixin", p ->
                         p.hasClass(biomeGetter)
+                                && publicInstance(p, biomeGetter, "<init>",
+                                "(Ljava/util/function/Function;Lnet/minecraft/core/BlockPos$MutableBlockPos;)V")
+                                && publicInstance(p, biomeGetter, "update", "(III)V")
+                                && publicInstance(p, biomeGetter, "get", "()Lnet/minecraft/core/Holder;")
                                 && p.hasField(surfaceCtx, "f_189542_", "Ljava/util/function/Function;")
                                 && p.hasField(surfaceCtx, "f_189554_", "Lnet/minecraft/core/BlockPos$MutableBlockPos;")
                                 && p.hasMethod(surfaceCtx, "m_189576_", "(IIIIII)V"))
                 .build();
+    }
+
+    private static boolean publicInstance(BytecodeProbe probe, String owner, String name, String desc) {
+        return probe.methodHasAccess(owner, name, desc, Opcodes.ACC_PUBLIC, Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT);
     }
 
     static MixinModule noiseBoost() {
