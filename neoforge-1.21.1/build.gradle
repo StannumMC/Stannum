@@ -1,0 +1,107 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.140'
+}
+
+ext.minecraftVersion = neoMinecraftVersion
+ext.targetJava = 21
+ext.metadataFile = 'META-INF/neoforge.mods.toml'
+apply from: rootProject.file('gradle/platform.gradle')
+
+neoForge {
+    version = neoForgeVersion
+    mods {
+        stannum { sourceSet sourceSets.main }
+    }
+}
+
+repositories {
+    mavenCentral()
+    ivy {
+        url = uri('https://mediafilez.forgecdn.net/files')
+        patternLayout { artifact '[organisation]/[module]/[artifact]-[revision].[ext]' }
+        metadataSources { artifact() }
+        content { includeModule '10327', '196' }
+    }
+    maven {
+        url = uri('https://api.modrinth.com/maven')
+        metadataSources { artifact() }
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    if (providers.gradleProperty('modernFixJar').isPresent()) {
+        compileOnly files(providers.gradleProperty('modernFixJar').get())
+    } else {
+        compileOnly 'maven.modrinth:modernfix:bxqTIGhS'
+    }
+}
+
+// Versions whose actual bytecode is used by the optional compatibility checks.
+def targets = [
+        iris: 'YL57xq9U:KduFYu4t',
+        refinedstorage: 'KDvYkUg3:lHHiI26k',
+        butchery: '6YfOmC9t:ln41xz3j',
+        embeddium: 'sk9rgfiA:J7b96IEd',
+        xaeroworldmap: 'NcUtCpym:SnQ4SoDe',
+        xaerominimap: '1bokaNcj:irjR7dHk',
+        tacz: 'SzzJttH8:ynVt8gti',
+        citadel: 'jJfV67b1:ZkgKf4xj',
+        touhou_little_maid: 'R0bDWFAW:OWz8ZVwo',
+        lionfishapi: 'FoVacERa:fTRMVgyZ',
+        cataclysm: '46KJle7n:PsPYpoCC',
+        eclipticseasons: 'ofdM7yJE:YFkzvC50',
+        goety: '4ZVIxU8x:YNBv1t4g',
+        geckolib: '8BmcQJ2H:k7D9pAsm',
+        shouldersurfing: 'kepjj2sy:3WHToFgZ',
+        superbwarfare: 'Cd3DYqzn:izD7dnxq'
+]
+def localMods = providers.gradleProperty('modDir')
+configurations {
+    taczApi { transitive = false }
+}
+dependencies {
+    compileOnly('org.jetbrains.kotlin:kotlin-stdlib:2.1.21') { transitive = false }
+    if (localMods.isPresent()) {
+        compileOnly files(rootProject.file(localMods.get()).toPath().resolve('goety_cataclysm.jar'))
+    } else {
+        compileOnly('10327:196:1.21.1-1.9.3') {
+            artifact { name = 'goety_cataclysm' }
+        }
+    }
+    targets.each { id, coordinate ->
+        def artifact = localMods.isPresent() ? files(rootProject.file(localMods.get()).toPath().resolve(id + '.jar')) :
+                "maven.modrinth:$coordinate"
+        compileOnly artifact
+        if (id == 'tacz') taczApi artifact
+    }
+}
+
+// TaCZ distributes its matching Bedrock model and animation APIs as nested dependencies.
+def models = tasks.register('extractModelApi', Sync) {
+    from({ zipTree(configurations.taczApi.singleFile) }) {
+        include 'META-INF/jarjar/simplebedrockmodel-*.jar'
+        eachFile { path = 'simplebedrockmodel.jar' }
+    }
+    into layout.buildDirectory.dir('api/model')
+}
+def animations = tasks.register('extractAnimationApi', Sync) {
+    dependsOn models
+    from({ zipTree(layout.buildDirectory.file('api/model/simplebedrockmodel.jar').get()) }) {
+        include 'META-INF/jarjar/mae-*.jar'
+        eachFile { path = 'mae.jar' }
+    }
+    into layout.buildDirectory.dir('api/animation')
+}
+dependencies {
+    compileOnly files(layout.buildDirectory.file('api/model/simplebedrockmodel.jar')).builtBy(models)
+    compileOnly files(layout.buildDirectory.file('api/animation/mae.jar')).builtBy(animations)
+}
+
+sourceSets {
+    agent.compileClasspath += sourceSets.main.compileClasspath
+    bootstrap.compileClasspath += sourceSets.main.compileClasspath
+}
+
+apply from: 'gradle/names.gradle'

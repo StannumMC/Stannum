@@ -30,12 +30,14 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: |
+            17
+            21
       - uses: gradle/actions/setup-gradle@v5
       - run: .\gradlew.bat build
 
   package:
-    name: Linux x86-64 and universal JAR
+    name: Linux x86-64 and both mod JARs
     needs: windows
     runs-on: ubuntu-22.04
     timeout-minutes: 40
@@ -46,12 +48,14 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: |
+            17
+            21
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew smokeTest
+      - run: ./gradlew :forge:smokeTest
       - name: Fetch the pinned Velox release and verify its build provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,7 +75,7 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_releaseVersion: ${{ inputs.version }}
         run: ./gradlew build stageDistribution -PveloxDir=inputs
-      - name: Check the launcher, agent, mod and both native libraries
+      - name: Verify both loaders, their agents and native libraries
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: python .github/scripts/distribution.py build/distribution

@@ -13,7 +13,7 @@ if (!supplied.isPresent()) {
     return
 }
 
-def folder = file(supplied.get())
+def folder = rootProject.file(supplied.get())
 def expected = [version: veloxVersion, commit: veloxCommit, abi: veloxAbi.toInteger()]
 def veloxManifest = new File(folder, 'velox.json')
 def binaries = ['velox.dll': 'windows-x86_64', 'libvelox.so': 'linux-x86_64']

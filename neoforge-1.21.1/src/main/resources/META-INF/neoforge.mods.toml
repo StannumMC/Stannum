@@ -1,0 +1,35 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "Stannum License v1"
+issueTrackerURL = "https://github.com/StannumMC/Stannum/issues"
+
+[[mods]]
+modId = "stannum"
+version = "$modVersion"
+displayName = "Stannum"
+displayURL = "https://github.com/StannumMC/Stannum"
+authors = "Admilkk, Linxiaoyaa"
+description = "Optimizes world generation, resource loading and rendering on NeoForge."
+
+[[dependencies.stannum]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.247,21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.stannum]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
+
+[[mixins]]
+config = "stannum.mixins.json"
+
+[[mixins]]
+config = "stannum.compat.mixins.json"
+
+[[mixins]]
+config = "stannum.optimizations.mixins.json"

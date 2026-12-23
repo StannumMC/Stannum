@@ -4,11 +4,12 @@
 
 # Stannum
 
-Forge 性能优化模组
+Forge 与 NeoForge 性能优化模组
 
-![Minecraft 1.20.1](https://img.shields.io/badge/Minecraft-1.20.1-62b47a)
+![Minecraft 1.20.1 / 1.21.1](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-62b47a)
 ![Forge 47.x](https://img.shields.io/badge/Forge-47.x-dfa86a)
-![Java 17](https://img.shields.io/badge/Java-17-437291)
+![NeoForge 21.1](https://img.shields.io/badge/NeoForge-21.1-f16436)
+![Java 17 / 21](https://img.shields.io/badge/Java-17%20%7C%2021-437291)
 
 [下载 Stannum](https://github.com/StannumMC/Stannum/releases) · [问题反馈](https://github.com/StannumMC/Stannum/issues) · [许可协议](LICENSE_CN)
 
@@ -16,7 +17,7 @@ Forge 性能优化模组
 
 ## 项目说明
 
-**Stannum 是一款 100% 由 AI 编写的 Minecraft 1.20.1 Forge 性能优化模组。** 如果你是从群里那句「又有人用rust重写mc了」点进来的，恭喜你，你已经独立完成了本项目的技术选型。
+**Stannum 是一款 100% 由 AI 编写的 Minecraft 性能优化模组。** 如果你是从群里那句「又有人用rust重写mc了」点进来的，恭喜你，你已经独立完成了本项目的技术选型。
 
 ### 论 Rust 对 Java 的威慑作用及其在 Minecraft 中的应用
 
@@ -123,7 +124,7 @@ Java_io_github_stannummc_stannum_natives_NativeKernels_sortQuadsDirect
 
 客户端与独立服务端共用同一个 JAR。上表中的模组均为可选依赖，Stannum 会根据运行环境和模组版本选择适用的补丁。
 
-发布版是一个 JAR，内含模组主体、启动 Agent 和 Windows、Linux x86-64 的 Velox 原生库。Forge 启动时会将模组主体释放到实例的 `cache/stannum` 目录。客户端在具备 `jdk.attach` 时还会调用本机 Java 辅助进程，为当前游戏加载启动 Agent。Agent 不可用时将跳过依赖它的优化。
+1.20.1 使用 Forge 和 Java 17，1.21.1 使用 NeoForge 和 Java 21。每个版本的 JAR 都包含模组主体、启动 Agent 和 Windows、Linux x86-64 的 Velox 原生库。启动时会将模组主体释放到实例的 `cache/stannum` 目录。客户端在具备 `jdk.attach` 时还会调用本机 Java 辅助进程，为当前游戏加载启动 Agent。Agent 不可用时将跳过依赖它的优化。
 
 原生库从发行包提取到系统临时目录。排查启动问题时可用 `-Dstannum.startup.autoAttach=false` 关闭自动附加，用 `-Dstannum.native=false` 关闭原生加速。
 
@@ -137,7 +138,7 @@ Java_io_github_stannummc_stannum_natives_NativeKernels_sortQuadsDirect
 
 如果怀疑某项优化引起冲突，可以按模组 ID 单独关闭。例如，添加 JVM 参数 `-Dstannum.mod.embeddium=false` 并重启游戏，即可停用针对 Embeddium 的补丁。
 
-[提交问题](https://github.com/StannumMC/Stannum/issues/new/choose) 时，请附上复现步骤、Forge 和相关模组的版本，以及 `logs/latest.log` 中对应的日志片段。
+[提交问题](https://github.com/StannumMC/Stannum/issues/new/choose) 时，请附上复现步骤、加载器和相关模组的版本，以及 `logs/latest.log` 中对应的日志片段。
 
 ## 许可协议
 

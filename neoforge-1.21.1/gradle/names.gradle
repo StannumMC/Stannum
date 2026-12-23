@@ -1,0 +1,19 @@
+// Shared mixins use Forge's SRG identifiers. NeoForge resolves named members at runtime.
+def members = new Properties()
+file('gradle/members.properties').withInputStream { members.load(it) }
+def sharedJava = tasks.register('prepareSharedJava', Sync) {
+    inputs.properties(members)
+    from(rootProject.file('common/src/main/java')) {
+        filteringCharset = 'UTF-8'
+        filter { line ->
+            line.replace('me.jellysquid.mods.sodium.client.', 'org.embeddedt.embeddium.impl.')
+                    .replace('me/jellysquid/mods/sodium/client/', 'org/embeddedt/embeddium/impl/')
+                    .replaceAll(/[mf]_[0-9]+_/) { key ->
+                        if (!members.containsKey(key)) throw new GradleException("Unreviewed Minecraft member: $key")
+                        members[key]
+                    }
+        }
+    }
+    into layout.buildDirectory.dir('generated/sources/shared/java')
+}
+sourceSets.main.java.srcDir sharedJava

@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "minVersion": "0.8.7",
+  "package": "io.github.stannummc.stannum.mixin.mods",
+  "plugin": "io.github.stannummc.stannum.guard.CompatPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

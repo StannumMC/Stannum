@@ -1,5 +1,5 @@
 name: Distribute to CurseForge
-run-name: CurseForge ${{ inputs.tag }}
+run-name: CurseForge ${{ inputs.tag }} ${{ inputs.loader }}
 
 on:
   workflow_dispatch:
@@ -7,6 +7,11 @@ on:
       tag:
         description: 'Existing published GitHub tag, e.g. v1.0.1 or v1.1.0-beta.1'
         type: string
+        required: true
+      loader:
+        description: Select the tested release file
+        type: choice
+        options: [Forge, NeoForge]
         required: true
       confirmed:
         description: 'I checked the author dashboard for duplicates and confirmed packaging approval.'
@@ -37,6 +42,7 @@ jobs:
       - name: Verify and submit the existing JAR for manual release
         env:
           GH_TOKEN: ${{ github.token }}
+          LOADER: ${{ inputs.loader }}
           RELEASE_TAG: ${{ inputs.tag }}
           PACKAGING_APPROVED: ${{ vars.CURSEFORGE_PACKAGING_APPROVED }}
           PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}

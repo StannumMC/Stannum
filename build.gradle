@@ -1,17 +1,17 @@
 plugins {
-    id 'java'
+    id 'base'
 }
 
 group = 'io.github.stannummc'
 def targetVersion = providers.gradleProperty('modVersion').get()
 def releaseVersion = providers.gradleProperty('releaseVersion').getOrElse('')
 def buildNumber = providers.gradleProperty('buildNumber').getOrElse('0')
-def commit = providers.gradleProperty('sourceCommit').getOrElse('')
+ext.sourceCommitId = providers.gradleProperty('sourceCommit').getOrElse('')
 def baseVersion = ~/(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)/
 if (!(targetVersion ==~ baseVersion) || !(buildNumber ==~ /0|[1-9][0-9]*/)) {
     throw new GradleException('Expected modVersion=X.Y.Z and a non-negative buildNumber')
 }
-if (commit && !(commit ==~ /[0-9a-f]{40}/)) {
+if (sourceCommitId && !(sourceCommitId ==~ /[0-9a-f]{40}/)) {
     throw new GradleException('sourceCommit must be a full Git commit SHA')
 }
 if (releaseVersion && releaseVersion != targetVersion &&
@@ -20,89 +20,20 @@ if (releaseVersion && releaseVersion != targetVersion &&
 }
 
 version = releaseVersion ?: "${targetVersion}-alpha.${buildNumber}"
-base.archivesName = "stannum-forge-${minecraftVersion}"
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
-sourceSets {
-    stubs
-    smokeTest {
-        compileClasspath += sourceSets.stubs.output
-        runtimeClasspath += sourceSets.stubs.output
-    }
-    agent { java.srcDir 'src/shared/java' }
-    bootstrap { java.srcDir 'src/shared/java' }
+subprojects {
+    group = rootProject.group
+    version = rootProject.version
 }
 
-ext.enabledOption = { String key ->
-    providers.gradleProperty(key).map { it.isEmpty() || it.toBoolean() }.getOrElse(false)
-}
-
-apply from: 'gradle/forge.gradle'
-apply from: 'gradle/mods.gradle'
-
-dependencies {
-    compileOnly sourceSets.stubs.output
-}
-
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-    options.release = 17
-    options.compilerArgs.add('-proc:none')
-}
-
-tasks.withType(Jar).configureEach {
-    preserveFileTimestamps = false
-    reproducibleFileOrder = true
-    duplicatesStrategy = DuplicatesStrategy.FAIL
-    from('LICENSE', 'LICENSE_CN')
-    manifest.attributes('Implementation-Version': project.version, 'Minecraft-Version': minecraftVersion)
-    if (commit) manifest.attributes('Git-Commit': commit)
-}
-
-tasks.named('processResources') {
-    def artifactVersion = project.version.toString()
-    inputs.property('modVersion', artifactVersion)
-    filesMatching('META-INF/mods.toml') {
-        expand(modVersion: artifactVersion)
+['build', 'check', 'assemble', 'clean'].each { taskName ->
+    tasks.named(taskName) {
+        dependsOn subprojects.collect { it.path + ':' + taskName }
     }
 }
 
-def agentJar = tasks.register('agentJar', Jar) {
-    archiveClassifier = 'agent'
-    destinationDirectory = layout.buildDirectory.dir('intermediates')
-    from sourceSets.agent.output
-    def agent = 'io.github.stannummc.stannum.startup.StartupAgent'
-    manifest.attributes('Premain-Class': agent, 'Agent-Class': agent, 'Can-Retransform-Classes': 'true')
-}
-
-def gameJar = tasks.named('jar', Jar) {
-    archiveClassifier = 'game'
-    destinationDirectory = layout.buildDirectory.dir('intermediates')
-    manifest.attributes('MixinConfigs': 'stannum.mixins.json')
-}
-
-def standalone = tasks.register('standaloneJar', Jar) {
-    from sourceSets.bootstrap.output
-    from(agentJar) {
-        into 'META-INF/stannum'
-        rename { 'startup-agent.jar' }
-    }
-    from(gameJar) {
-        into 'META-INF/stannum'
-        rename { 'game.jar' }
-    }
-    manifest.attributes('Automatic-Module-Name': 'io.github.stannummc.stannum.bootstrap')
-}
-
-tasks.named('assemble') { dependsOn standalone }
-
-// Only the selected version may leave this build, even after switching versions locally.
 tasks.register('stageDistribution', Sync) {
     group = 'distribution'
-    description = 'Stage the standalone Forge mod for release verification.'
-    from standalone
+    description = 'Stage the standalone JAR for each supported loader.'
     into layout.buildDirectory.dir('distribution')
 }
-
-apply from: 'gradle/velox.gradle'
-apply from: 'gradle/verification.gradle'

@@ -1,0 +1,22 @@
+{
+  "required": false,
+  "minVersion": "0.8.7",
+  "package": "io.github.stannummc.stannum.mixin.vanilla",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BeehiveEmptyTrunkMixin",
+    "BiomeCornerLookupMixin",
+    "CubicSamplerMixin",
+    "FilePackResourcesMixin",
+    "FireTickRuleMixin",
+    "RegionStructureScanMixin",
+    "ResourceReaderBufferMixin",
+    "SurfaceRuleSequenceMixin",
+    "TreeFeatureFastMixin",
+    "UniformPalettePackingMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "plugin": "io.github.stannummc.stannum.guard.PortMixinPlugin"
+}

@@ -9,7 +9,11 @@ on:
         type: string
         required: true
       sha256:
-        description: 'SHA-256 of the exact JAR tested in Minecraft'
+        description: 'SHA-256 of the tested Forge JAR'
+        type: string
+        required: true
+      neoforge_sha256:
+        description: SHA-256 of the tested NeoForge JAR
         type: string
         required: true
       changelog:
@@ -17,7 +21,7 @@ on:
         type: string
         required: true
       tested:
-        description: 'I verified this candidate in game and reviewed the supported environments.'
+        description: 'I verified both candidates in game and reviewed the supported environments.'
         type: boolean
         required: true
         default: false
@@ -49,5 +53,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_ID: ${{ inputs.build_id }}
           TESTED_SHA256: ${{ inputs.sha256 }}
+          NEOFORGE_SHA256: ${{ inputs.neoforge_sha256 }}
           CHANGELOG: ${{ inputs.changelog }}
         run: python3 .github/scripts/draft.py

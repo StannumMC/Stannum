@@ -38,11 +38,15 @@ def distribute():
     require(re.fullmatch(r"[1-9][0-9]*", project) and os.environ.get("CURSEFORGE_TOKEN"),
             "Configure the CurseForge project ID and upload token")
     require(re.fullmatch("v" + RELEASE, tag), "Expected a stable, beta or RC release tag")
+    loader = os.environ["LOADER"]
+    require(loader in ("Forge", "NeoForge"), "Unknown loader")
     version = tag[1:]
     prerelease = "-" in version
     previous = gh("api", f"repos/{repo}/actions/workflows/distribute.yml/runs", "--paginate",
                   "--jq", '.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success") | .display_title')
-    require("CurseForge " + tag not in previous.splitlines(), "Tag already submitted")
+    titles = set(previous.splitlines())
+    require(f"CurseForge {tag} {loader}" not in titles and
+            (loader != "Forge" or f"CurseForge {tag}" not in titles), "Tag already submitted for this loader")
     release = json.loads(gh("api", f"repos/{repo}/releases/tags/{tag}"))
     require(not release["draft"] and release["tag_name"] == tag
             and release["prerelease"] == prerelease and (release["body"] or "").strip(),
@@ -52,16 +56,19 @@ def distribute():
         gh("release", "download", tag, "--repo", repo, "--dir", tmp,
            "--pattern", "*.jar", "--pattern", "SHA256SUMS")
         folder = Path(tmp)
-        jar, = folder.glob("*.jar")
-        match = re.fullmatch(r"stannum-forge-([0-9]+\.[0-9]+\.[0-9]+)-" + re.escape(version)
-                             + r"\.jar", jar.name)
-        require(match, "Wrong release asset name")
-        mc = match[1]
-        _, digest = verify(folder, version, sha, mc)
+        platforms = {}
+        for asset in folder.glob("*.jar"):
+            match = re.fullmatch(r"stannum-(forge|neoforge)-([0-9]+\.[0-9]+\.[0-9]+)-" + re.escape(version)
+                                 + r"\.jar", asset.name)
+            require(match and match[1] not in platforms, "Wrong release asset name")
+            platforms[match[1]] = match[2]
+        require(loader.lower() in platforms, "Release has no file for this loader")
+        mc = platforms[loader.lower()]
+        jar, digest = verify(folder, version, sha, platforms)[loader.lower()]
         versions = curseforge("/game/versions")
         meta = {
-            "gameVersions": [version_id(versions, mc), version_id(versions, "Forge")],
-            "displayName": f"Stannum {version} (Forge {mc})",
+            "gameVersions": [version_id(versions, mc), version_id(versions, loader)],
+            "displayName": f"Stannum {version} ({loader} {mc})",
             "releaseType": "beta" if prerelease else "release",
             "changelogType": "markdown",
             "changelog": release["body"],
@@ -73,7 +80,7 @@ def distribute():
                             f"metadata=<{metadata};type=application/json", "--form", f"file=@{jar}")
         file_id = int(result["id"])
         require(file_id > 0, "No file ID. Check the dashboard before retrying.")
-        receipt = (f"CurseForge project {project} / file {file_id} / {tag}\n\n"
+        receipt = (f"CurseForge project {project} / file {file_id} / {tag} / {loader}\n\n"
                    f"SHA-256 {digest}\n\nAwaiting moderation and manual release.")
         print(receipt)
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:

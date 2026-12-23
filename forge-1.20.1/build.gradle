@@ -1,0 +1,34 @@
+plugins {
+    id 'java'
+}
+
+ext.minecraftVersion = forgeMinecraftVersion
+ext.targetJava = 17
+ext.metadataFile = 'META-INF/mods.toml'
+apply from: rootProject.file('gradle/platform.gradle')
+
+sourceSets {
+    main.java.srcDir rootProject.file('common/src/main/java')
+    stubs
+    smokeTest {
+        compileClasspath += sourceSets.stubs.output
+        runtimeClasspath += sourceSets.stubs.output
+    }
+}
+
+ext.enabledOption = { String key ->
+    providers.gradleProperty(key).map { it.isEmpty() || it.toBoolean() }.getOrElse(false)
+}
+
+apply from: 'gradle/forge.gradle'
+apply from: 'gradle/mods.gradle'
+
+dependencies {
+    compileOnly sourceSets.stubs.output
+}
+
+tasks.named('jar', Jar) {
+    manifest.attributes('MixinConfigs': 'stannum.mixins.json')
+}
+
+apply from: 'gradle/verification.gradle'

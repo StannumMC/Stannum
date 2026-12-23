@@ -1,0 +1,68 @@
+base.archivesName = "stannum-${project.name}-${minecraftVersion}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(targetJava)
+
+sourceSets {
+    agent {
+        java.srcDirs = [rootProject.file('agent/src/main/java'), rootProject.file('bootstrap/src/shared/java')]
+    }
+    bootstrap {
+        java.srcDirs rootProject.file('bootstrap/src/main/java'), rootProject.file('bootstrap/src/shared/java')
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = targetJava
+    if (project.name == 'forge') options.compilerArgs.add('-proc:none')
+}
+
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(rootProject.file('LICENSE'), rootProject.file('LICENSE_CN'))
+    manifest.attributes('Implementation-Version': project.version, 'Minecraft-Version': minecraftVersion)
+    if (rootProject.sourceCommitId) manifest.attributes('Git-Commit': rootProject.sourceCommitId)
+}
+
+tasks.named('processResources') {
+    def artifactVersion = project.version.toString()
+    inputs.property('modVersion', artifactVersion)
+    filesMatching(metadataFile) {
+        expand(modVersion: artifactVersion)
+    }
+}
+
+def agentJar = tasks.register('agentJar', Jar) {
+    archiveClassifier = 'agent'
+    destinationDirectory = layout.buildDirectory.dir('intermediates')
+    from sourceSets.agent.output
+    def agent = 'io.github.stannummc.stannum.startup.StartupAgent'
+    manifest.attributes('Premain-Class': agent, 'Agent-Class': agent, 'Can-Retransform-Classes': 'true')
+}
+
+def gameJar = tasks.named('jar', Jar) {
+    archiveClassifier = 'game'
+    destinationDirectory = layout.buildDirectory.dir('intermediates')
+}
+
+def standalone = tasks.register('standaloneJar', Jar) {
+    from sourceSets.bootstrap.output
+    from(agentJar) {
+        into 'META-INF/stannum'
+        rename { 'startup-agent.jar' }
+    }
+    from(gameJar) {
+        into 'META-INF/stannum'
+        rename { 'game.jar' }
+    }
+    manifest.attributes('Automatic-Module-Name': 'io.github.stannummc.stannum.bootstrap')
+}
+
+tasks.named('assemble') { dependsOn standalone }
+
+rootProject.tasks.named('stageDistribution') {
+    from standalone
+}
+
+apply from: rootProject.file('gradle/velox.gradle')
