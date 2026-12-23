@@ -1,0 +1,24 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.140'
+}
+
+ext.minecraftVersion = neoMinecraftVersion
+ext.targetJava = 21
+ext.metadataFile = 'META-INF/neoforge.mods.toml'
+apply from: rootProject.file('gradle/platform.gradle')
+
+neoForge {
+    version = neoForgeVersion
+    mods {
+        stannum { sourceSet sourceSets.main }
+    }
+}
+
+sourceSets {
+    agent.compileClasspath += sourceSets.main.compileClasspath
+    bootstrap.compileClasspath += sourceSets.main.compileClasspath
+}
+
+apply from: 'gradle/mods.gradle'
+apply from: 'gradle/mappings.gradle'

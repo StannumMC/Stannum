@@ -7,5 +7,3 @@ pluginManagement {
 
 rootProject.name = 'stannum'
 include 'forge', 'neoforge'
-project(':forge').projectDir = file('forge-1.20.1')
-project(':neoforge').projectDir = file('neoforge-1.21.1')

@@ -1,19 +1,20 @@
 base.archivesName = "stannum-${project.name}-${minecraftVersion}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(targetJava)
 
+// The agent and the bootstrap JAR each need their own copy of the startup helpers.
+def common = rootProject.layout.projectDirectory.dir('common/src')
 sourceSets {
     agent {
-        java.srcDirs = [rootProject.file('agent/src/main/java'), rootProject.file('bootstrap/src/shared/java')]
+        java.srcDirs common.dir('agent/java'), common.dir('shared/java')
     }
     bootstrap {
-        java.srcDirs rootProject.file('bootstrap/src/main/java'), rootProject.file('bootstrap/src/shared/java')
+        java.srcDirs common.dir('bootstrap/java'), common.dir('shared/java')
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = targetJava
-    if (project.name == 'forge') options.compilerArgs.add('-proc:none')
 }
 
 tasks.withType(Jar).configureEach {

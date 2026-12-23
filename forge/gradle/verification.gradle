@@ -52,7 +52,7 @@ pack.configure {
 
 tasks.named('test') {
     dependsOn agent, engine
-    if (enabledOption('checkPack')) {
+    if (providers.gradleProperty('checkPack').map { it.isEmpty() || it.toBoolean() }.getOrElse(false)) {
         dependsOn pack
     }
 }

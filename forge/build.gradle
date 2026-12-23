@@ -16,11 +16,11 @@ sourceSets {
     }
 }
 
-ext.enabledOption = { String key ->
-    providers.gradleProperty(key).map { it.isEmpty() || it.toBoolean() }.getOrElse(false)
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-proc:none')
 }
 
-apply from: 'gradle/forge.gradle'
+apply from: 'gradle/minecraft.gradle'
 apply from: 'gradle/mods.gradle'
 
 dependencies {

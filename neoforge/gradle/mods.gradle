@@ -1,20 +1,3 @@
-plugins {
-    id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.140'
-}
-
-ext.minecraftVersion = neoMinecraftVersion
-ext.targetJava = 21
-ext.metadataFile = 'META-INF/neoforge.mods.toml'
-apply from: rootProject.file('gradle/platform.gradle')
-
-neoForge {
-    version = neoForgeVersion
-    mods {
-        stannum { sourceSet sourceSets.main }
-    }
-}
-
 repositories {
     mavenCentral()
     ivy {
@@ -98,10 +81,3 @@ dependencies {
     compileOnly files(layout.buildDirectory.file('api/model/simplebedrockmodel.jar')).builtBy(models)
     compileOnly files(layout.buildDirectory.file('api/animation/mae.jar')).builtBy(animations)
 }
-
-sourceSets {
-    agent.compileClasspath += sourceSets.main.compileClasspath
-    bootstrap.compileClasspath += sourceSets.main.compileClasspath
-}
-
-apply from: 'gradle/names.gradle'
