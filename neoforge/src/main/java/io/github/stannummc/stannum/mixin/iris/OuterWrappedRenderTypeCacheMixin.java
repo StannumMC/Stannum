@@ -1,5 +1,6 @@
 package io.github.stannummc.stannum.mixin.iris;
 
+import net.irisshaders.batchedentityrendering.impl.wrappers.TaggingRenderTypeWrapper;
 import net.irisshaders.iris.layer.OuterWrappedRenderType;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
@@ -20,7 +21,10 @@ abstract class OuterWrappedRenderTypeCacheMixin {
     @Redirect(method = "wrapExactlyOnce", at = @At(value = "NEW",
             target = "net/irisshaders/iris/layer/OuterWrappedRenderType"))
     private static OuterWrappedRenderType stannum$cached(String name, RenderType wrapped, RenderStateShard extra) {
-        if (name == null || wrapped == null || extra == null) return new OuterWrappedRenderType(name, wrapped, extra);
+        // Iris creates a fresh tag for each banner layer. It cannot hit an identity cache.
+        if (wrapped instanceof TaggingRenderTypeWrapper || name == null || wrapped == null || extra == null) {
+            return new OuterWrappedRenderType(name, wrapped, extra);
+        }
         int index = (System.identityHashCode(wrapped) * 31 ^ System.identityHashCode(extra) ^ name.hashCode()) & 255;
         WeakReference<?> slot = stannum$slots[index];
         if (slot != null && slot.get() instanceof OuterWrappedRenderType hit

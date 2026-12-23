@@ -210,7 +210,8 @@ final class RenderMixinModules {
                         OculusShaderDeoptPatcher::matchesProgramUniforms)
                 .group(List.of("OuterWrappedRenderTypeCacheMixin"),
                         "stannum.etfAllocFix", p ->
-                        matchesBody(p, "net.irisshaders.iris.layer.OuterWrappedRenderType", "wrapExactlyOnce,<init>",
+                        p.hasClass("net.irisshaders.batchedentityrendering.impl.wrappers.TaggingRenderTypeWrapper")
+                                && matchesBody(p, "net.irisshaders.iris.layer.OuterWrappedRenderType", "wrapExactlyOnce,<init>",
                                         "90e1effa1f38bb8138a2d5d94f37012e425ecdc666395c242b3f246768c2db05"))
                 .group(List.of("ShadowPlaneOrderMixin"),
                         "stannum.shadowPlaneOrder", p ->
