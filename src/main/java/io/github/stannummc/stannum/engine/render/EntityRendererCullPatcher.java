@@ -31,9 +31,8 @@ import static org.objectweb.asm.Opcodes.*;
  * fallback {@code new AABB(x-2..)} allocations inside {@code EntityRenderer.m_5523_} ({@code shouldRender})
  * by routing the bounding-box check through {@code SubtleEffectsFastCompat.isEntityVisible(Entity, Frustum)}.
  *
- * <p>Runs at priority {@code 1500} strictly AFTER Iron's Spellbooks ({@code @At("HEAD")}), Embeddium,
- * and Mekalus ({@code @At(INVOKE Frustum.isVisible, shift = AFTER)}), preserving every mod's injection
- * point and exact stack return value.
+ * <p>Ordinary injections after the visibility check can consume the replacement result.
+ * Deferred MixinExtras wrappers still need the original call and its operands.
  *
  * <p>Kill-switch: {@code -Dstannum.entityCullNoAlloc=false}.
  */
@@ -46,6 +45,8 @@ public final class EntityRendererCullPatcher {
     private static final String ENTITY_INTERNAL = "net/minecraft/world/entity/Entity";
     private static final String AABB_INTERNAL = "net/minecraft/world/phys/AABB";
     private static final String FRUSTUM_INTERNAL = "net/minecraft/client/renderer/culling/Frustum";
+    private static final String VISIBILITY_WRAPPER_ARGS = "(L" + FRUSTUM_INTERNAL + ";L" + AABB_INTERNAL
+            + ";Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;";
     private static final String COMPAT_INTERNAL = "io/github/stannummc/stannum/compat/SubtleEffectsFastCompat";
 
     private static final String SHOULD_RENDER_NAME = "m_5523_";
@@ -67,7 +68,7 @@ public final class EntityRendererCullPatcher {
                 return false;
             }
             MethodNode method = findMethod(target, SHOULD_RENDER_NAME, SHOULD_RENDER_DESC);
-            if (method == null) {
+            if (method == null || hasVisibilityWrapper(target)) {
                 return false;
             }
             BytecodeInstructions body = BytecodeInstructions.of(method);
@@ -98,6 +99,17 @@ public final class EntityRendererCullPatcher {
             OptimizationWarnings.fallback("EntityRendererCullPatcher", ENTITY_RENDERER, failure);
             return false;
         }
+    }
+
+    // MixinExtras merges the handler before postApply but can wrap Frustum.isVisible afterwards.
+    private static boolean hasVisibilityWrapper(ClassNode target) {
+        for (MethodNode handler : target.methods) {
+            if (handler.desc.startsWith(VISIBILITY_WRAPPER_ARGS) && handler.desc.endsWith(")Z")
+                    && BytecodeInstructions.mergedOwner(handler) != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
