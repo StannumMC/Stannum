@@ -58,6 +58,8 @@ public final class PackStartupService implements ITransformationService {
 
     @Override
     public List<ITransformer> transformers() {
+        // ModLauncher 10 gathers transformers after discovery, before the game loader starts.
+        MixinClassProtection.install();
         return Boolean.parseBoolean(System.getProperty("stannum.startup.concurrentLaunchPlugins", "true"))
                 ? List.of(new LaunchPluginRegistryPatch()) : List.of();
     }

@@ -1,5 +1,6 @@
 package io.github.stannummc.stannum.engine;
 
+import cpw.mods.modlauncher.Launcher;
 import io.github.stannummc.stannum.compat.BelatedGiftBladeContextPatcher;
 import io.github.stannummc.stannum.compat.BiomeColorCacheBytecodePatcher;
 import io.github.stannummc.stannum.compat.BiomeCornerLookupBytecodePatcher;
@@ -63,6 +64,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Pre-launch per-mod Mixin configuration engine with automatic Mod existence detection.
@@ -110,6 +112,7 @@ public final class StannumMixinEngine implements IMixinConfigPlugin {
             0, MixinModules.all().size(), 0, 0, 0, MixinModules.all().size(), 0, 0, 0);
 
     private BytecodeProbe probe;
+    private Consumer<ClassNode> methodProtection;
 
     public static Evaluation summary() {
         return latestEvaluation;
@@ -273,6 +276,10 @@ public final class StannumMixinEngine implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) {
         MergedMixinTargetSelector.ensureRegistered();
         this.probe = BytecodeProbe.runtime();
+        if (!System.getProperty("stannum.protectedMethods", "").isBlank() && Launcher.INSTANCE != null) {
+            Launcher.INSTANCE.environment().findLaunchPlugin("stannum_protected_methods")
+                    .ifPresent(plugin -> methodProtection = plugin.getExtension());
+        }
     }
 
     @Override
@@ -597,5 +604,6 @@ public final class StannumMixinEngine implements IMixinConfigPlugin {
             LOGGER.debug("LivingEntityRenderer unused CallbackInfo allocations eliminated: {}",
                     LivingEntityRendererZeroCiPatcher.patch(targetClass));
         }
+        if (methodProtection != null) methodProtection.accept(targetClass);
     }
 }
