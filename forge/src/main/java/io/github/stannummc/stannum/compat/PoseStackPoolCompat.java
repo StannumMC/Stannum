@@ -6,9 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
  * Configuration and bounded free-list helper for per-{@link PoseStack} {@link PoseStack.Pose} pooling
  * (Target 3b — 6.9%–10.2% Render allocation storm across all runs).
  *
- * <p>Modpack safety audit across all 150+ client mod JARs confirmed zero unsafe retention of
- * {@code PoseStack.last()} after {@code popPose()} (EMF and Mekalus deep-copy matrices before pop;
- * Xaero, GeckoLib, and NamePain only inspect poses strictly while still on-stack).
+ * <p>The global model-view stack is excluded because render callbacks can retain a popped pose.
  *
  * <p>Kill-switch: {@code -Dstannum.poseStackPool=false}.
  */

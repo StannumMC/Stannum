@@ -916,13 +916,7 @@ public final class ParticleAndAllocFixesSmokeTest {
         ClassNode vanillaPs = cloneClass(fullProbe.findClass(PoseStackPoolPatcher.POSE_STACK));
         check(PoseStackPoolPatcher.patch(vanillaPs), "Vanilla PoseStack must patch cleanly");
         byte[] vanillaBytes = writeBytes(vanillaPs, fullCl);
-        // Load into isolated ClassLoader alongside vanilla PoseStack$Pose (same package access requires child-first on PoseStack only?
-        // Wait: PoseStack$Pose.<init> is package-private; two ClassLoaders are different runtime packages!
-        // So define BOTH PoseStack and PoseStack$Pose in the same isolated test ClassLoader!)
-        byte[] poseEntryBytes = writeBytes(cloneClass(fullProbe.findClass("com.mojang.blaze3d.vertex.PoseStack$Pose")), fullCl);
-        ClassLoader vanillaTestCl = definePair(fullCl,
-                "com.mojang.blaze3d.vertex.PoseStack", vanillaBytes,
-                "com.mojang.blaze3d.vertex.PoseStack$Pose", poseEntryBytes);
+        ClassLoader vanillaTestCl = poseStackLoader(fullCl, vanillaBytes);
 
         Class<?> psCls = vanillaTestCl.loadClass("com.mojang.blaze3d.vertex.PoseStack");
         Object ps = psCls.getConstructor().newInstance();
@@ -973,9 +967,7 @@ public final class ParticleAndAllocFixesSmokeTest {
 
         check(PoseStackPoolPatcher.patch(embPs), "Embeddium-merged PoseStack must patch cleanly");
         byte[] embBytes = writeBytes(embPs, fullCl);
-        ClassLoader embTestCl = definePair(fullCl,
-                "com.mojang.blaze3d.vertex.PoseStack", embBytes,
-                "com.mojang.blaze3d.vertex.PoseStack$Pose", poseEntryBytes);
+        ClassLoader embTestCl = poseStackLoader(fullCl, embBytes);
         Class<?> epsCls = embTestCl.loadClass("com.mojang.blaze3d.vertex.PoseStack");
         Object eps = epsCls.getConstructor().newInstance();
         Method epush = epsCls.getMethod("m_85836_");
@@ -1015,6 +1007,30 @@ public final class ParticleAndAllocFixesSmokeTest {
         Deque<?> cacheDeque = (Deque<?>) cacheField.get(eps);
         check(cacheDeque.size() == PoseStackPoolCompat.MAX_POOL_SIZE,
                 "Embeddium PoseStack cache must cap strictly at 64, got " + cacheDeque.size());
+    }
+
+    private static ClassLoader poseStackLoader(ClassLoader parent, byte[] patched) throws Exception {
+        String stack = PoseStackPoolPatcher.POSE_STACK;
+        String render = "com.mojang.blaze3d.systems.RenderSystem";
+        Map<String, byte[]> classes = new HashMap<>();
+        classes.put(stack, patched);
+        for (String name : List.of(stack + "$Pose", render, render + "$AutoStorageIndexBuffer",
+                render + "$AutoStorageIndexBuffer$IndexGenerator")) {
+            try (var in = parent.getResourceAsStream(name.replace('.', '/') + ".class")) {
+                classes.put(name, in.readAllBytes());
+            }
+        }
+        ClassLoader loader = defineMap(parent, classes);
+        Object camera = loader.loadClass(render).getMethod("getModelViewStack").invoke(null);
+        Class<?> type = camera.getClass();
+        Method push = type.getMethod("m_85836_"), pop = type.getMethod("m_85849_"), last = type.getMethod("m_85850_");
+        push.invoke(camera);
+        Object saved = last.invoke(camera);
+        pop.invoke(camera);
+        push.invoke(camera);
+        check(last.invoke(camera) != saved, "Model-view push overwrote a retained camera pose");
+        pop.invoke(camera);
+        return loader;
     }
 
     private static void mergeEmbeddiumMatrixStack(ClassNode poseStack, ClassNode matrixMixin) {
