@@ -50,6 +50,8 @@ public final class PoseStackPoolPatcher {
     public static final String POSE_STACK = "com.mojang.blaze3d.vertex.PoseStack";
 
     private static final String POSE_STACK_INTERNAL = POSE_STACK.replace('.', '/');
+    private static final String RENDER_SYSTEM = "com.mojang.blaze3d.systems.RenderSystem";
+    private static final String MODEL_VIEW_DESC = "()L" + POSE_STACK_INTERNAL + ";";
     private static final String POSE_INTERNAL = "com/mojang/blaze3d/vertex/PoseStack$Pose";
     private static final String POSE_DESC = "L" + POSE_INTERNAL + ";";
     private static final String POSE_ARRAY_DESC = "[" + POSE_DESC;
@@ -61,6 +63,7 @@ public final class PoseStackPoolPatcher {
 
     public static boolean matches(BytecodeProbe probe) {
         return probe.hasField(POSE_STACK, "f_85834_", "Ljava/util/Deque;")
+                && probe.hasMethod(RENDER_SYSTEM, "getModelViewStack", MODEL_VIEW_DESC)
                 && probe.hasMethod(POSE_STACK, "m_85836_", "()V")
                 && probe.hasMethod(POSE_STACK, "m_85849_", "()V")
                 && probe.hasMethod(POSE_INTERNAL.replace('/', '.'), "m_252922_", "()Lorg/joml/Matrix4f;")
@@ -90,6 +93,14 @@ public final class PoseStackPoolPatcher {
             OptimizationWarnings.fallback("PoseStackPoolPatcher", POSE_STACK, failure);
             return false;
         }
+    }
+
+    // L2 Library restores the camera from a popped pose after pushing again.
+    // Keep that pose out of the free list so the next push cannot overwrite it.
+    private static void skipModelViewStack(InsnList code, LabelNode done) {
+        code.add(new VarInsnNode(ALOAD, 0));
+        code.add(new MethodInsnNode(INVOKESTATIC, RENDER_SYSTEM.replace('.', '/'), "getModelViewStack", MODEL_VIEW_DESC, false));
+        code.add(new JumpInsnNode(IF_ACMPEQ, done));
     }
 
     private static boolean tryPatchEmbeddiumPoseStack(ClassNode target, MethodNode push, MethodNode pop) {
@@ -166,6 +177,7 @@ public final class PoseStackPoolPatcher {
         // 2) In popPose: IFLE -> IFLT AND enforce bounded cache cap (< 64) before cache.addLast(pose)
         popGate.setOpcode(IFLT);
         InsnList capCheck = new InsnList();
+        skipModelViewStack(capCheck, popGate.label);
         capCheck.add(new VarInsnNode(ALOAD, 0));
         capCheck.add(new FieldInsnNode(GETFIELD, POSE_STACK_INTERNAL, cacheField, "Ljava/util/Deque;"));
         capCheck.add(new MethodInsnNode(INVOKEINTERFACE, "java/util/Deque", "size", "()I", true));
@@ -337,6 +349,7 @@ public final class PoseStackPoolPatcher {
         newPop.add(new MethodInsnNode(INVOKEINTERFACE, "java/util/Deque", "removeLast", "()Ljava/lang/Object;", true));
         newPop.add(new TypeInsnNode(CHECKCAST, POSE_INTERNAL));
         newPop.add(new VarInsnNode(ASTORE, 1)); // pose
+        skipModelViewStack(newPop, done);
 
         newPop.add(new VarInsnNode(ALOAD, 0));
         newPop.add(new FieldInsnNode(GETFIELD, POSE_STACK_INTERNAL, POOL_TOP_FIELD, "I"));
