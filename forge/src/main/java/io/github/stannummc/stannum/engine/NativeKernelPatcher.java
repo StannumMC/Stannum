@@ -36,8 +36,8 @@ public final class NativeKernelPatcher {
     private static final String PERLIN_BODY = "484b9975da60339451b519e30462391c4f85015091890fe58df062e8c28a5ad5";
     private static final String WRAP_BODY = "4e286c33589d4cd1fd33fc9d48dfeb0c53c4dd5f2f1a74bfe2b03144039ae0de";
     private static final String IMPROVED_BODY = "6dba5abec279eddfa7d0c9c2975e8126af41bc107e3bbd87d742090c6e12a53e";
-    private static final String IMPROVED_REDIRECT = "59709546a8c49aa9c1cf866e15e7da7b616ddab67c7d88c6a89fea803d7ab3e5";
-    private static final String ADJACENT_FACES_BODY = "1b520f01b7ee1ff94cc29f959eec0c07f2eb03a46d89937d8f0a663175aaf00b";
+    private static final String IMPROVED_REDIRECT = "c9e9f314b6a39468800a909a20e74f4790d62393db513b66b11d596f99659d57";
+    private static final String ADJACENT_FACES_BODY = "4818289f62c4929e12bca0670b55b15d468022ed6f45808ea231db77f14f32aa";
     private static final String LATTICE_BODY = "9e60ab0a8829fb978a8d2f6c85e4cb740d6b06758665217e0a674ff7753bcd93";
     private static final String UNPACK_BODY = "4a2498747fe12fe21d5d655018f7b4ef4e6b5af7161a199fa9bf5ca9ef2f5cb7";
     private static final String LINEAR_PALETTE_LOOKUP = "f8263d3f1b11f0d632a89363ee3662ac3a62428a004398e8865fc680574a03cd";
