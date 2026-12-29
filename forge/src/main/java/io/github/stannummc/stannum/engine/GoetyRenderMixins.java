@@ -248,7 +248,7 @@ final class GoetyRenderMixins {
                                 && p.hasMethod("com.Polarice3.Goety.client.events.ClientEvents", "RenderWorldLast",
                                 "(Lnet/minecraftforge/client/event/RenderLevelStageEvent;)V"))
                 .mixin("GoetyClientWandFocusCacheMixin", frameCacheProp, p ->
-                        GoetyMixinModules.usesLegacyFocus(p, "findFocus",
+                        GoetyFocusCompatibility.canCacheHands(p) && GoetyMixinModules.usesLegacyFocus(p, "findFocus",
                                 "(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"))
                 .mixin("GoetyClientCommandHornCacheMixin", frameCacheProp, p ->
                         p.hasMethod("com.Polarice3.Goety.common.items.magic.CommandHorn", "getEntities",

@@ -459,10 +459,25 @@ public final class BytecodeProbe {
             if (stream == null) {
                 return null;
             }
-            ClassReader reader = new ClassReader(stream);
-            ClassNode node = new ClassNode();
-            reader.accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            return node;
+            return new ClassHeader(new ClassReader(stream));
+        }
+    }
+
+    // Raw resource lookups frequently need only a field or method signature. Do not
+    // materialize instructions for these classes. A body query upgrades the same
+    // cached bytes once, without a second classloader lookup.
+    private static final class ClassHeader extends ClassNode {
+        final ClassReader reader;
+
+        ClassHeader(ClassReader reader) {
+            super(Opcodes.ASM9);
+            this.reader = reader;
+        }
+
+        ClassNode read(boolean code) {
+            ClassNode result = code ? new ClassNode() : this;
+            reader.accept(result, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES | (code ? 0 : ClassReader.SKIP_CODE));
+            return result;
         }
     }
 
@@ -472,30 +487,37 @@ public final class BytecodeProbe {
     }
 
     private ClassIndex classIndex(String className) {
+        return classIndex(className, true);
+    }
+
+    private ClassIndex classIndex(String className, boolean code) {
         if (className == null || className.isEmpty()) {
             return null;
         }
         String normalized = className.replace('/', '.');
-        ClassLookup lookup = cache.computeIfAbsent(normalized, key -> {
-            try {
-                ClassNode node = source.load(key);
-                if (node != null) {
-                    return new ClassLookup(new ClassIndex(node), null);
+        ClassLookup lookup = cache.get(normalized);
+        if (lookup == null || (code && lookup.headerOnly())) {
+            lookup = cache.compute(normalized, (key, previous) -> {
+                if (previous != null && (!code || !previous.headerOnly())) return previous;
+                try {
+                    ClassNode node = previous == null ? source.load(key) : previous.index.node;
+                    if (node instanceof ClassHeader header) node = header.read(code);
+                    if (node != null) return new ClassLookup(new ClassIndex(node), null);
+                } catch (ClassNotFoundException missing) {
+                    return new ClassLookup(null, "class missing: " + key);
+                } catch (Exception | LinkageError unreadable) {
+                    OptimizationWarnings.fallback("bytecodeProbe", key, unreadable);
+                    return new ClassLookup(null, "class unreadable: " + key + " (" + unreadable + ")");
                 }
-            } catch (ClassNotFoundException missing) {
                 return new ClassLookup(null, "class missing: " + key);
-            } catch (Exception | LinkageError unreadable) {
-                OptimizationWarnings.fallback("bytecodeProbe", key, unreadable);
-                return new ClassLookup(null, "class unreadable: " + key + " (" + unreadable + ")");
-            }
-            return new ClassLookup(null, "class missing: " + key);
-        });
+            });
+        }
         checked(lookup.index != null, lookup.failure);
         return lookup.index;
     }
 
     public boolean hasClass(String className) {
-        return findClass(className) != null;
+        return classIndex(className, false) != null;
     }
 
     public boolean hasAnyClass(Collection<String> classNames) {
@@ -511,13 +533,14 @@ public final class BytecodeProbe {
     }
 
     public boolean hasField(String className, String fieldName, String fieldDesc) {
-        ClassIndex index = classIndex(className);
+        ClassIndex index = classIndex(className, false);
         return index != null && (index.hasField(fieldName, fieldDesc) || checked(false,
                 "field missing: " + className + "." + fieldName + " " + fieldDesc));
     }
 
     public boolean hasMethod(String className, String methodName, String methodDesc) {
-        return !methods(className, methodName, methodDesc).isEmpty() || checked(false,
+        ClassIndex index = classIndex(className, false);
+        return (index != null && !index.methods(methodName, methodDesc).isEmpty()) || checked(false,
                 "method missing: " + className + "." + methodName + methodDesc);
     }
 
@@ -675,7 +698,11 @@ public final class BytecodeProbe {
         return candidate;
     }
 
-    private record ClassLookup(ClassIndex index, String failure) {}
+    private record ClassLookup(ClassIndex index, String failure) {
+        boolean headerOnly() {
+            return index != null && index.node instanceof ClassHeader;
+        }
+    }
 
     private final class ClassIndex {
         final ClassNode node;

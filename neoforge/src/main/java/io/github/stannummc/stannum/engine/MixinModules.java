@@ -2,7 +2,11 @@ package io.github.stannummc.stannum.engine;
 
 import io.github.stannummc.stannum.guard.PortContracts;
 
+import org.objectweb.asm.tree.ClassNode;
+
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /** The order here is also the order used for compatibility checks and Mixin registration. */
 public final class MixinModules {
@@ -10,7 +14,7 @@ public final class MixinModules {
 
     private MixinModules() {}
 
-    private static final List<MixinModule> ALL = List.of(
+    private static final List<MixinModule> BASE = List.of(
             PlatformMixinModules.minecraft(),
             GoetyMixinModules.goety(),
             GoetyMixinModules.goetyCataclysm(),
@@ -48,6 +52,13 @@ public final class MixinModules {
             TacZMixinModules.tacz(),
             VehicleMixinModules.simpleBedrockModel()
     );
+
+    private static final List<MixinModule> ALL = MixinModule.combine(BASE, LibraryMixinModules.all(),
+            RenderWorkModules.all(), StorageMixinModules.all(), EquipmentMixinModules.all(),
+            CombatGeometryMixinModules.all(), SodiumAddonModules.all(),
+            List.of(SnapshotPatcher.recipes(false), YsmExpressionPatcher.expressions(true),
+                    SpringStepPatcher.module(), TwilightWeather.module()));
+    static final Map<String, Predicate<ClassNode>> PATCHES = MixinModule.patches(ALL);
 
     public static List<MixinModule> all() {
         return ALL;

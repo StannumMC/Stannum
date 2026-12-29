@@ -6,6 +6,7 @@ import de.odysseus.ithaka.digraph.util.fas.FeedbackArcSet;
 import de.odysseus.ithaka.digraph.util.fas.FeedbackArcSetPolicy;
 import de.odysseus.ithaka.digraph.util.fas.FeedbackArcSetProvider;
 import io.github.stannummc.stannum.compat.oculus.OculusRenderOrder;
+import io.github.stannummc.stannum.compat.oculus.RenderOrderAssets;
 import java.util.List;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +18,9 @@ abstract class RenderOrderMixin {
             "Lde/odysseus/ithaka/digraph/util/fas/FeedbackArcSetProvider;getFeedbackArcSet(Lde/odysseus/ithaka/digraph/Digraph;Lde/odysseus/ithaka/digraph/EdgeWeights;Lde/odysseus/ithaka/digraph/util/fas/FeedbackArcSetPolicy;)Lde/odysseus/ithaka/digraph/util/fas/FeedbackArcSet;"))
     private <V> FeedbackArcSet<V> stannum$feedback(FeedbackArcSetProvider solver, Digraph<V> graph,
                                                    EdgeWeights<? super V> weights, FeedbackArcSetPolicy policy) {
-        return graph.getEdgeCount() == 0 ? FeedbackArcSet.empty(policy) : solver.getFeedbackArcSet(graph, weights, policy);
+        if (graph.getEdgeCount() != 0) return solver.getFeedbackArcSet(graph, weights, policy);
+        return this instanceof RenderOrderAssets.VerifiedConsumer
+                ? RenderOrderAssets.empty(policy) : FeedbackArcSet.empty(policy);
     }
 
     @Redirect(method = "getRenderOrder()Ljava/util/List;", at = @At(value = "INVOKE", target =

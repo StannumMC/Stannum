@@ -73,6 +73,11 @@ public final class StannumMixinEngine implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String target, ClassNode node, String name, IMixinInfo info) {
+        var transformer = MixinModules.PATCHES.get(name);
+        if (transformer != null) {
+            if (!transformer.test(node)) LOGGER.debug("Skipped {} after target changed", name);
+            return;
+        }
         switch (name.substring(name.lastIndexOf('.') + 1)) {
             case "BladeRenderContextMixin" -> io.github.stannummc.stannum.compat.BelatedGiftBladeContextPatcher.patch(node);
             case "CitadelFluidRenderTypeHookMixin" -> FluidRenderTypeEventBytecodePatcher.patchCitadel(node);

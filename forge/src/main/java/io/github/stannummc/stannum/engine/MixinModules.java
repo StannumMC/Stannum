@@ -1,6 +1,10 @@
 package io.github.stannummc.stannum.engine;
 
+import org.objectweb.asm.tree.ClassNode;
+
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /** The order here is also the order used for compatibility checks and Mixin registration. */
 public final class MixinModules {
@@ -8,7 +12,7 @@ public final class MixinModules {
 
     private MixinModules() {}
 
-    private static final List<MixinModule> ALL = List.of(
+    private static final List<MixinModule> BASE = List.of(
             PlatformMixinModules.minecraft(),
             PlatformMixinModules.forge(),
             RenderMixinModules.embeddium(),
@@ -74,6 +78,13 @@ public final class MixinModules {
             ClientMixinModules.compassHud("explorerscompass", "Explorer's Compass", "ExplorersCompassHudMixin"),
             ClientMixinModules.compassHud("naturescompass", "Nature's Compass", "NaturesCompassHudMixin")
     );
+
+    private static final List<MixinModule> ALL = MixinModule.combine(BASE, LibraryMixinModules.all(),
+            GameplayMixinModules.all(), RenderWorkModules.all(), StorageMixinModules.all(),
+            CombatGeometryMixinModules.all(),
+            List.of(SnapshotPatcher.recipes(true), YsmExpressionPatcher.expressions(false),
+                    SpringStepPatcher.module(), ChickenTags.module()));
+    static final Map<String, Predicate<ClassNode>> PATCHES = MixinModule.patches(ALL);
 
     public static List<MixinModule> all() {
         return ALL;

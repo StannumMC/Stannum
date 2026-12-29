@@ -338,6 +338,11 @@ public final class StannumMixinEngine implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        var transformer = MixinModules.PATCHES.get(mixinClassName);
+        if (transformer != null) {
+            if (!transformer.test(targetClass)) LOGGER.debug("Skipped {} after target changed", mixinClassName);
+            return;
+        }
         if ("io.github.stannummc.stannum.mixin.superbwarfare.SuperbWarfareObbWorldQueryMixin".equals(mixinClassName)) {
             SuperbWarfareObbBytecodePatcher.patchPostApply(targetClassName, targetClass);
         } else if ("io.github.stannummc.stannum.mixin.vanilla.BeardifierFastMixin".equals(mixinClassName)) {

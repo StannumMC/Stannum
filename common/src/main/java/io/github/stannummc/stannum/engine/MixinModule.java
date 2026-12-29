@@ -1,7 +1,12 @@
 package io.github.stannummc.stannum.engine;
 
+import org.objectweb.asm.tree.ClassNode;
+
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
 
@@ -26,7 +31,8 @@ public final class MixinModule {
             List<String> propertyKeys,
             String optInProperty,
             boolean dedicatedServer,
-            Predicate<BytecodeProbe> compatibilityCheck
+            Predicate<BytecodeProbe> compatibilityCheck,
+            Predicate<ClassNode> transformer
     ) {
         public Unit {
             mixinNames = List.copyOf(mixinNames);
@@ -42,6 +48,51 @@ public final class MixinModule {
                     })
                     .toList();
         }
+    }
+
+    @SafeVarargs
+    static List<MixinModule> combine(List<MixinModule>... groups) {
+        record Target(String subpackage, String mod) {}
+        var modules = new LinkedHashMap<Target, MixinModule>();
+        for (var group : groups) {
+            for (var module : group) {
+                String mod = module.modIds.isEmpty() ? module.id : module.modIds.get(0);
+                modules.merge(new Target(module.subpackage, mod), module, MixinModule::extend);
+            }
+        }
+        return List.copyOf(modules.values());
+    }
+
+    // Preserve the original mod detector and aliases. A narrower switch applies only to the added units.
+    private MixinModule extend(MixinModule extra) {
+        if (!modIds.containsAll(extra.modIds)) {
+            throw new IllegalArgumentException("Different target mods in package " + subpackage);
+        }
+        var combined = new ArrayList<>(units);
+        for (var unit : extra.units) {
+            var keys = new ArrayList<>(unit.propertyKeys);
+            for (String key : extra.propertyKeys) {
+                if (!propertyKeys.contains(key) && !keys.contains(key)) keys.add(key);
+            }
+            combined.add(new Unit(unit.mixinNames, keys, unit.optInProperty, unit.dedicatedServer,
+                    unit.compatibilityCheck, unit.transformer));
+        }
+        return new MixinModule(id, subpackage, displayName, modIds, anchorClasses, propertyKeys, combined);
+    }
+
+    // Keep each optional post-apply transformation with its selection rule.
+    static Map<String, Predicate<ClassNode>> patches(List<MixinModule> modules) {
+        var result = new HashMap<String, Predicate<ClassNode>>();
+        for (var module : modules) {
+            for (var unit : module.units) {
+                if (unit.transformer() == null) continue;
+                String name = "io.github.stannummc.stannum.mixin." + unit.mixinNames().get(0);
+                if (result.putIfAbsent(name, unit.transformer()) != null) {
+                    throw new IllegalStateException("Multiple transformers for " + name);
+                }
+            }
+        }
+        return Map.copyOf(result);
     }
 
     private final String id;
@@ -158,7 +209,33 @@ public final class MixinModule {
         }
 
         public Builder mixin(String simpleMixinName, List<String> unitPropertyKeys, Predicate<BytecodeProbe> check) {
-            units.add(new Unit(List.of(qualify(simpleMixinName)), unitPropertyKeys, null, false, check));
+            return addGroup(List.of(simpleMixinName), unitPropertyKeys, null, false, check);
+        }
+
+        public Builder patch(String name, String property, Predicate<BytecodeProbe> check,
+                             Predicate<ClassNode> transformer) {
+            return addPatch(name, property, null, false, check, transformer);
+        }
+
+        public Builder serverPatch(String name, String property, Predicate<BytecodeProbe> check,
+                                   Predicate<ClassNode> transformer) {
+            return addPatch(name, property, null, true, check, transformer);
+        }
+
+        public Builder optInPatch(String name, String property, Predicate<BytecodeProbe> check,
+                                  Predicate<ClassNode> transformer) {
+            return addPatch(name, property, property, false, check, transformer);
+        }
+
+        public Builder optInServerPatch(String name, String property, Predicate<BytecodeProbe> check,
+                                        Predicate<ClassNode> transformer) {
+            return addPatch(name, property, property, true, check, transformer);
+        }
+
+        private Builder addPatch(String name, String property, String optIn, boolean server, Predicate<BytecodeProbe> check,
+                                 Predicate<ClassNode> transformer) {
+            units.add(new Unit(List.of(qualify(name)), List.of(property), optIn, server, check,
+                    Objects.requireNonNull(transformer)));
             return this;
         }
 
@@ -187,7 +264,7 @@ public final class MixinModule {
         private Builder addGroup(List<String> simpleMixinNames, List<String> unitPropertyKeys, String optInProperty,
                                  boolean dedicatedServer, Predicate<BytecodeProbe> check) {
             List<String> qualified = simpleMixinNames.stream().map(this::qualify).toList();
-            units.add(new Unit(qualified, unitPropertyKeys, optInProperty, dedicatedServer, check));
+            units.add(new Unit(qualified, unitPropertyKeys, optInProperty, dedicatedServer, check, null));
             return this;
         }
 

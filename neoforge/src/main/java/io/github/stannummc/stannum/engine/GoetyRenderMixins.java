@@ -138,7 +138,8 @@ final class GoetyRenderMixins {
                                         "4e632336063c0f93cf6051cded9b2fb6f3a815a08cc490298e25e737f0cb6ecb"))
                 .group(List.of("GoetyClientWandFocusCacheMixin"),
                         "stannum.goetyRenderFrameCache", p ->
-                        matchesBody(p, "com.Polarice3.Goety.utils.WandUtil", "findFocus,findWand",
+                        GoetyFocusCompatibility.canCacheHands(p)
+                                && matchesBody(p, "com.Polarice3.Goety.utils.WandUtil", "findFocus,findWand",
                                         "89aae6079027479681d36807610ce823f84cfe4c8384d89696120f6c16a4e815"))
                 .group(List.of("GoetyClientCommandHornCacheMixin"),
                         "stannum.goetyRenderFrameCache", p ->
