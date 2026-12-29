@@ -247,12 +247,13 @@ final class GoetyRenderMixins {
                                 "Lnet/minecraft/tags/TagKey;")
                                 && p.hasMethod("com.Polarice3.Goety.client.events.ClientEvents", "RenderWorldLast",
                                 "(Lnet/minecraftforge/client/event/RenderLevelStageEvent;)V"))
-                .group(List.of("GoetyClientWandFocusCacheMixin", "GoetyClientCommandHornCacheMixin"),
-                        frameCacheProp, p ->
-                                p.hasMethod("com.Polarice3.Goety.utils.WandUtil", "findFocus",
-                                        "(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;")
-                                        && p.hasMethod("com.Polarice3.Goety.common.items.magic.CommandHorn", "getEntities",
-                                        "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;)Ljava/util/List;"))
+                .mixin("GoetyClientWandFocusCacheMixin", frameCacheProp, p ->
+                        GoetyFocusCompatibility.canCacheHands(p)
+                                && p.hasMethod("com.Polarice3.Goety.utils.WandUtil", "findFocus",
+                                        "(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"))
+                .mixin("GoetyClientCommandHornCacheMixin", frameCacheProp, p ->
+                        p.hasMethod("com.Polarice3.Goety.common.items.magic.CommandHorn", "getEntities",
+                                "(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;)Ljava/util/List;"))
                 .mixin("GoetyClientPlinthHooksMixin", "stannum.goetyPlinthPeek", p ->
                         p.hasField("net.minecraft.world.entity.Entity", "persistentData", "Lnet/minecraft/nbt/CompoundTag;")
                                 && p.hasMethod("com.Polarice3.Goety.common.blocks.entities.PlinthHooks",

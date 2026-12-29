@@ -49,7 +49,7 @@ import java.util.zip.ZipInputStream;
 
 public final class StannumEngineAndCompatSmokeTest {
     private static final long MIB = 1024L * 1024L;
-    private static final int REGISTERED_MIXINS = 418;
+    private static final int REGISTERED_MIXINS = 611;
     private static final Set<String> NATIVE_ONLY_STOCK = Set.of(
             "minecraft:BatchNoiseChunkAccessMixin+BatchNoiseSliceProviderMixin+BatchNoiseMixin",
             "embeddium:NativeMeshUnpackMixin",
@@ -198,7 +198,7 @@ public final class StannumEngineAndCompatSmokeTest {
                 check(active.containsMixin(shellMixin) && active.containsMixin(ticketMixin),
                         "Cannon guard and ticket hook must activate together for " + filename);
                 var server = StannumMixinEngine.evaluate(probe, new Properties(), true);
-                check(server.totalMixinsCount() == 34 && server.activeMixinsCount() == 2
+                check(server.totalMixinsCount() == 139 && server.activeMixinsCount() == 2
                                 && server.containsMixin(shellMixin) && server.containsMixin(ticketMixin),
                         "Dedicated server with only SBW installed must activate only the cannon pair for " + filename);
                 Properties disabled = new Properties();
@@ -227,7 +227,7 @@ public final class StannumEngineAndCompatSmokeTest {
                 }
             }
         }
-        check(MixinModules.all().size() == 64, "Expected 64 per-mod MixinModules, got " + MixinModules.all().size());
+        check(MixinModules.all().size() == 130, "Expected 130 per-mod MixinModules, got " + MixinModules.all().size());
         check(registeredMixins.size() == REGISTERED_MIXINS, "Unexpected registered Mixin count: " + registeredMixins.size());
 
         Set<String> jarMixins = new LinkedHashSet<>();
@@ -624,9 +624,9 @@ public final class StannumEngineAndCompatSmokeTest {
         try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new), null)) {
             BytecodeProbe probe = probeInstalledPack(loader);
             StannumMixinEngine.Evaluation eval = StannumMixinEngine.evaluate(probe, new Properties());
-            check(eval.totalModsCount() == 64, "Expected 64 target mods, got " + eval.totalModsCount());
-            check(eval.detectedModsCount() == 59,
-                    "Expected 59/64 mods detected on the reference modpack, got " + eval.detectedModsCount()
+            check(eval.totalModsCount() == 130, "Expected 130 target mods, got " + eval.totalModsCount());
+            check(eval.detectedModsCount() == 87,
+                    "Expected 87/130 mods detected on the reference modpack, got " + eval.detectedModsCount()
                             + " detections=" + eval.modDetections());
             check(!eval.modDetections().get("superbwarfare").present()
                     && eval.moduleStatuses().get("superbwarfare") == MixinModule.Status.SKIPPED_MOD_ABSENT,
@@ -649,7 +649,7 @@ public final class StannumEngineAndCompatSmokeTest {
             testSingleHitModPatches(probe);
             testNativeTargets(probe);
             check(eval.totalMixinsCount() == REGISTERED_MIXINS, "Unexpected registered Mixin count: " + eval.totalMixinsCount());
-            check(eval.activeMixinsCount() == 355 - missingNativeMixins(),
+            check(eval.activeMixinsCount() == 402 - missingNativeMixins(),
                     "Unexpected active Mixin count on stock 1.6.8: "
                             + eval.activeMixinsCount() + " statuses=" + eval.unitStatuses());
             check(eval.containsMixin("ShaderVertexTailMixin")
@@ -748,10 +748,12 @@ public final class StannumEngineAndCompatSmokeTest {
             check(!withoutJer.containsMixin("SlashBladeTradePreviewMixin")
                             && withoutJer.containsMixin("SlashBladeCollisionHookMixin"),
                     "Skipping the optional trade preview patch must preserve the SlashBlade collision patch");
-            check(eval.skippedModAbsentCount() == 33,
-                    "Expected 33 absent-mod Mixins (15 SBW + 5 SBM + 3 RS + 5 Arcana + 5 Rulebreaker), got "
+            check(eval.skippedModAbsentCount() == 118,
+                    "Expected 118 absent-mod Mixins, got "
                             + eval.skippedModAbsentCount());
             Set<String> expectedModernCompanionSkips = Set.of(
+                    "mowziesmobs:SpringStepMixin",
+                    "entity_model_features:AnimationLodSlotMixin",
                     "embeddium:PhysicsModelVertexCallbackMixin",
                     "embeddiumplus:ChlorideFastBlocksMixin",
                     "irons_spellbooks:CauldronRecipeLookupModernMixin",
@@ -791,10 +793,10 @@ public final class StannumEngineAndCompatSmokeTest {
                                 ? MixinModule.Status.ACTIVE : MixinModule.Status.SKIPPED_UPSTREAM_CHANGED),
                         "Unexpected native-only Mixin state for " + unit);
             }
-            check(actualUpstreamSkips.equals(expectedSkips) && eval.skippedUpstreamCount() == 29 + missingNativeMixins(),
+            check(actualUpstreamSkips.equals(expectedSkips) && eval.skippedUpstreamCount() == 31 + missingNativeMixins(),
                     "Unexpected stock 1.6.8 compatibility skips: " + actualUpstreamSkips);
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
-            System.out.println("  Verified the reference modpack: detected " + eval.detectedModsCount() + "/64 mods, "
+            System.out.println("  Verified the reference modpack: detected " + eval.detectedModsCount() + "/130 mods, "
                     + eval.activeMixinsCount() + "/" + REGISTERED_MIXINS + " Mixins active, 100% bytecode-linked.");
         }
     }
@@ -1148,8 +1150,8 @@ public final class StannumEngineAndCompatSmokeTest {
         try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new), null)) {
             BytecodeProbe probe = probeInstalledPack(loader);
             StannumMixinEngine.Evaluation eval = StannumMixinEngine.evaluate(probe, new Properties());
-            check(eval.detectedModsCount() == 61,
-                    "Expected 61/64 mods detected with SBW 0.8.9.2 + SBM 2.5.1, got " + eval.detectedModsCount());
+            check(eval.detectedModsCount() == 89,
+                    "Expected 89/130 mods detected with SBW 0.8.9.2 + SBM 2.5.1, got " + eval.detectedModsCount());
             check(eval.modDetections().get("superbwarfare").present()
                     && eval.moduleStatuses().get("superbwarfare") == MixinModule.Status.ACTIVE,
                     "superbwarfare 0.8.9.2 must be ACTIVE");
@@ -1158,13 +1160,13 @@ public final class StannumEngineAndCompatSmokeTest {
                     "simplebedrockmodel 2.5.1 must be ACTIVE");
             check(eval.containsMixin("SbmV1BedrockBoneMixin") && !eval.containsMixin("SbmV1LegacyBedrockBoneMixin"),
                     "SBM 2.5.1 must select SbmV1BedrockBoneMixin and leave SbmV1LegacyBedrockBoneMixin standby");
-            check(eval.activeMixinsCount() == 374 - missingNativeMixins()
-                            && eval.skippedUpstreamCount() == 30 + missingNativeMixins(),
+            check(eval.activeMixinsCount() == 421 - missingNativeMixins()
+                            && eval.skippedUpstreamCount() == 32 + missingNativeMixins(),
                     "Unexpected active/standby Mixins on 1.6.8 + SBW 0.8.9.2: "
                             + eval.activeMixinsCount() + " statuses=" + eval.unitStatuses());
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
             System.out.println("  Verified reference pack + Superb Warfare 0.8.9.2 + SBM 2.5.1: detected "
-                    + eval.detectedModsCount() + "/64 mods, " + eval.activeMixinsCount()
+                    + eval.detectedModsCount() + "/130 mods, " + eval.activeMixinsCount()
                     + "/" + REGISTERED_MIXINS + " Mixins active, 100% @Shadow/@Overwrite/@Accessor/@Invoker & instruction-linked.");
         }
     }
@@ -1175,13 +1177,13 @@ public final class StannumEngineAndCompatSmokeTest {
         try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new), null)) {
             BytecodeProbe probe = probeInstalledPack(loader);
             StannumMixinEngine.Evaluation eval = StannumMixinEngine.evaluate(probe, new Properties());
-            check(eval.detectedModsCount() == 61,
-                    "Expected 61/64 mods detected with SBW 0.8.9 + SBM 2.3.3, got " + eval.detectedModsCount());
+            check(eval.detectedModsCount() == 89,
+                    "Expected 89/130 mods detected with SBW 0.8.9 + SBM 2.3.3, got " + eval.detectedModsCount());
             check(eval.containsMixin("SbmV1LegacyBedrockBoneMixin") && !eval.containsMixin("SbmV1BedrockBoneMixin"),
                     "SBM 2.3.3 (8-arg AR helper) must select SbmV1LegacyBedrockBoneMixin cleanly");
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
             System.out.println("  Verified reference pack + Superb Warfare 0.8.9 + SBM 2.3.3: detected "
-                    + eval.detectedModsCount() + "/64 mods, " + eval.activeMixinsCount()
+                    + eval.detectedModsCount() + "/130 mods, " + eval.activeMixinsCount()
                     + "/" + REGISTERED_MIXINS + " Mixins active, 100% bytecode-linked.");
         }
     }
@@ -1191,8 +1193,8 @@ public final class StannumEngineAndCompatSmokeTest {
         try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new), null)) {
             BytecodeProbe probe = probeInstalledPack(loader);
             StannumMixinEngine.Evaluation eval = StannumMixinEngine.evaluate(probe, new Properties());
-            check(eval.detectedModsCount() == 60,
-                    "Expected 60/64 mods detected with SBW 0.8.8 (no SBM, no RS), got " + eval.detectedModsCount());
+            check(eval.detectedModsCount() == 88,
+                    "Expected 88/130 mods detected with SBW 0.8.8 (no SBM, no RS), got " + eval.detectedModsCount());
             check(eval.modDetections().get("superbwarfare").present()
                     && eval.moduleStatuses().get("superbwarfare") == MixinModule.Status.ACTIVE,
                     "superbwarfare 0.8.8 must be ACTIVE");
@@ -1225,13 +1227,13 @@ public final class StannumEngineAndCompatSmokeTest {
                                 && eval.unitStatuses().get("superbwarfare:" + m) == MixinModule.Status.SKIPPED_UPSTREAM_CHANGED,
                         "SBW 0.8.8 must skip 0.8.9+-only Mixin cleanly: " + m);
             }
-            check(eval.activeMixinsCount() == 365 - missingNativeMixins()
-                            && eval.skippedUpstreamCount() == 34 + missingNativeMixins(),
+            check(eval.activeMixinsCount() == 412 - missingNativeMixins()
+                            && eval.skippedUpstreamCount() == 36 + missingNativeMixins(),
                     "Unexpected Mixin counts on SBW 0.8.8: active="
                             + eval.activeMixinsCount() + " upstream=" + eval.skippedUpstreamCount());
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
             System.out.println("  Verified reference pack + Superb Warfare 0.8.8: detected "
-                    + eval.detectedModsCount() + "/64 mods, 10/15 SBW Mixins active, 5 0.8.9+-only units adapted, 100% bytecode-linked.");
+                    + eval.detectedModsCount() + "/130 mods, 10/15 SBW Mixins active, 5 0.8.9+-only units adapted, 100% bytecode-linked.");
         }
     }
 
@@ -1286,9 +1288,9 @@ public final class StannumEngineAndCompatSmokeTest {
         try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new), null)) {
             BytecodeProbe probe = probeInstalledPack(loader);
             StannumMixinEngine.Evaluation eval = StannumMixinEngine.evaluate(probe, new Properties());
-            int expectedDetected = useTacz118 ? 60 : 61;
+            int expectedDetected = useTacz118 ? 88 : 89;
             check(eval.detectedModsCount() == expectedDetected,
-                    "Expected " + expectedDetected + "/64 mods detected on full latest matrix (useTacz118="
+                    "Expected " + expectedDetected + "/130 mods detected on full latest matrix (useTacz118="
                             + useTacz118 + "), got " + eval.detectedModsCount()
                             + " detections=" + eval.modDetections());
 
@@ -1353,8 +1355,8 @@ public final class StannumEngineAndCompatSmokeTest {
             verifyAllActiveMixinsLinkCleanly(probe, eval.activeMixins());
             System.out.println("  Verified full latest 1.20.1 modpack ("
                     + (useTacz118 ? "TacZ 1.1.8 + SBM 2.2.2" : "TacZ 1.2.0 + SBM 2.6.3 + SBW 0.8.9.2 + Forge 47.4.29")
-                    + "): detected " + eval.detectedModsCount() + "/58 mods, "
-                    + eval.activeMixinsCount() + "/379 Mixins active, 100% bytecode-linked.");
+                    + "): detected " + eval.detectedModsCount() + "/130 mods, "
+                    + eval.activeMixinsCount() + "/" + REGISTERED_MIXINS + " Mixins active, 100% bytecode-linked.");
         }
     }
 
@@ -1636,6 +1638,7 @@ public final class StannumEngineAndCompatSmokeTest {
         urls.add(libs.resolve("net/minecraftforge/forge/1.20.1-47.3.22/forge-1.20.1-47.3.22-universal.jar").toUri().toURL());
         urls.add(libs.resolve("org/joml/joml/1.10.5/joml-1.10.5.jar").toUri().toURL());
         urls.add(libs.resolve("it/unimi/dsi/fastutil/8.5.9/fastutil-8.5.9.jar").toUri().toURL());
+        urls.add(libs.resolve("com/google/guava/guava/31.1-jre/guava-31.1-jre.jar").toUri().toURL());
 
         Path baseMods = TestPaths.mods(minecraftRoot);
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(baseMods, "*.jar")) {
@@ -1682,6 +1685,7 @@ public final class StannumEngineAndCompatSmokeTest {
         }
         urls.add(libs.resolve("org/joml/joml/1.10.5/joml-1.10.5.jar").toUri().toURL());
         urls.add(libs.resolve("it/unimi/dsi/fastutil/8.5.9/fastutil-8.5.9.jar").toUri().toURL());
+        urls.add(libs.resolve("com/google/guava/guava/31.1-jre/guava-31.1-jre.jar").toUri().toURL());
 
         Path baseMods = TestPaths.mods(minecraftRoot);
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(baseMods, "*.jar")) {
