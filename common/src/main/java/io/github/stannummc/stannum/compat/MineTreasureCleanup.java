@@ -18,7 +18,7 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -116,7 +116,9 @@ public final class MineTreasureCleanup {
     private static final class LevelSkinTracker {
         // Holds Display.ItemDisplay strictly via WeakReference (identity-based, immune to Entity.id collisions).
         final ReferenceQueue<Display.ItemDisplay> clearedQueue = new ReferenceQueue<>();
-        final Set<IdentityWeakKey> membership = new HashSet<>();
+        // The key object identifies one registration. Rejoining the same entity must not
+        // reactivate queue entries left behind by a previous registration.
+        final Map<IdentityWeakKey, IdentityWeakKey> membership = new HashMap<>();
         final ArrayDeque<IdentityWeakKey> ring = new ArrayDeque<>();
 
         void expungeCleared() {
@@ -129,15 +131,12 @@ public final class MineTreasureCleanup {
         void add(Display.ItemDisplay skin) {
             expungeCleared();
             if (membership.size() >= MAX_TRACKED_PER_LEVEL) {
-                compact();
-                if (membership.size() >= MAX_TRACKED_PER_LEVEL) {
-                    return;
-                }
+                return;
             }
             IdentityWeakKey key = new IdentityWeakKey(skin, clearedQueue);
-            if (membership.add(key)) {
+            if (membership.putIfAbsent(key, key) == null) {
                 ring.addLast(key);
-                if (ring.size() > MAX_TRACKED_PER_LEVEL * 2) {
+                if (ring.size() > Math.max(MAX_ORPHAN_CHECKS_PER_TICK, membership.size() * 2)) {
                     compact();
                 }
             }
@@ -150,19 +149,12 @@ public final class MineTreasureCleanup {
 
         boolean isEmpty() {
             expungeCleared();
-            return membership.isEmpty() && ring.isEmpty();
+            return membership.isEmpty();
         }
 
         void compact() {
             expungeCleared();
-            Iterator<IdentityWeakKey> it = ring.iterator();
-            while (it.hasNext()) {
-                IdentityWeakKey key = it.next();
-                Display.ItemDisplay entity = key.get();
-                if (entity == null || !membership.contains(key)) {
-                    it.remove();
-                }
-            }
+            ring.removeIf(key -> key.get() == null || membership.get(key) != key);
         }
     }
 
@@ -409,7 +401,7 @@ public final class MineTreasureCleanup {
                         tracker.membership.remove(key);
                         continue;
                     }
-                    if (!tracker.membership.contains(key)) {
+                    if (tracker.membership.get(key) != key) {
                         continue;
                     }
                     if (skin.m_213877_() || skin.m_9236_() != level) {

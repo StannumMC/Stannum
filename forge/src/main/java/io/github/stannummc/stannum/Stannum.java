@@ -1,8 +1,10 @@
 package io.github.stannummc.stannum;
 
+import io.github.stannummc.stannum.client.BlockOutlineWarmup;
 import io.github.stannummc.stannum.client.CompassHudPass;
 import io.github.stannummc.stannum.client.OptimizationWarningChat;
 import io.github.stannummc.stannum.client.PerformanceModeScreen;
+import io.github.stannummc.stannum.client.RenderWarmup;
 import io.github.stannummc.stannum.compat.CataclysmCompat;
 import io.github.stannummc.stannum.compat.MineTreasureEvents;
 import io.github.stannummc.stannum.compat.goety.GoetyLifecycleBridge;
@@ -28,6 +30,8 @@ public final class Stannum {
         StannumMixinEngine.Evaluation engine = StannumMixinEngine.summary();
         MineTreasureEvents.register(engine);
         if (FMLEnvironment.dist == Dist.CLIENT) {
+            BlockOutlineWarmup.register();
+            RenderWarmup.register(engine);
             OptimizationWarningChat.register();
             Profile profile = PerformanceSettings.active();
             if (engine.containsMixin("ExplorersCompassHudMixin") || engine.containsMixin("NaturesCompassHudMixin")) {

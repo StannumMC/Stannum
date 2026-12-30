@@ -16,15 +16,20 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongSupplier;
 
 public final class GunSoundCache {
     private static final int MAX_CACHE_MIB = 256;
 
-    private final Map<ResourceLocation, Resource> resources;
+    // Ordinary misses of the same ID share one decode. Never use a pack-owned object as a lock.
+    private record Source(Resource resource) {}
+    private final Map<ResourceLocation, Source> resources;
     private final LongSupplier budgetBytes;
     private final Map<ResourceLocation, SoundData> decoded = new LinkedHashMap<>(32, 0.75f, true);
+    // Speculative entries are FIFO and never refresh the playback LRU.
+    private final Map<ResourceLocation, SoundData> prefetched = new LinkedHashMap<>();
     private final Set<ResourceLocation> failed = new HashSet<>();
     private long cachedBytes;
 
@@ -33,7 +38,9 @@ public final class GunSoundCache {
     }
 
     private GunSoundCache(Map<ResourceLocation, Resource> resources, LongSupplier budgetBytes) {
-        this.resources = Map.copyOf(resources);
+        Map<ResourceLocation, Source> sources = new HashMap<>(resources.size());
+        resources.forEach((id, resource) -> sources.put(id, new Source(Objects.requireNonNull(resource))));
+        this.resources = Map.copyOf(sources);
         this.budgetBytes = budgetBytes;
     }
 
@@ -50,37 +57,96 @@ public final class GunSoundCache {
         return new GunSoundCache(resources, budget);
     }
 
-    public synchronized SoundData get(ResourceLocation id) {
-        long maxBytes = budgetBytes.getAsLong();
-        if (cachedBytes > maxBytes) {
-            evictUntilFits(0, maxBytes);
+    public SoundData get(ResourceLocation id) {
+        Source source = resources.get(id);
+        synchronized (this) {
+            long maxBytes = budgetBytes.getAsLong();
+            if (cachedBytes > maxBytes) evictUntilFits(0, maxBytes);
+            if (source == null || failed.contains(id)) return null;
+            SoundData sound = playbackHit(id);
+            if (sound != null) return view(sound);
         }
-        SoundData sound = decoded.get(id);
-        if (sound != null) {
-            return view(sound);
+        // A first play racing speculation may decode independently. Waiting here would put
+        // the speculative work on the critical path for every subsequent channel request.
+        synchronized (source) {
+            synchronized (this) {
+                SoundData sound = playbackHit(id);
+                if (sound != null) return view(sound);
+                if (failed.contains(id)) return null;
+            }
+            return load(id, source.resource(), null);
         }
-        Resource resource = resources.get(id);
-        if (resource == null || failed.contains(id)) {
-            return null;
+    }
+
+    // Caller holds this cache's monitor. Promotion preserves total bytes and resets recency once.
+    private SoundData playbackHit(ResourceLocation id) {
+        SoundData played = decoded.get(id);
+        if (played == null && !prefetched.isEmpty()) {
+            played = prefetched.remove(id);
+            if (played != null) decoded.put(id, played);
         }
+        return played;
+    }
+
+    void prewarm(ResourceLocation id, GunSoundWarmup.Generation ticket) {
+        Source source = resources.get(id);
+        if (source == null) return;
+        synchronized (this) {
+            if (!ticket.current() || failed.contains(id) || decoded.containsKey(id) || prefetched.containsKey(id)
+                    || cachedBytes >= budgetBytes.getAsLong()) return;
+        }
+        load(id, source.resource(), ticket);
+    }
+
+    private SoundData load(ResourceLocation id, Resource resource, GunSoundWarmup.Generation ticket) {
+        SoundData sound;
         try (InputStream input = resource.m_215507_(); OggAudioStream stream = new OggAudioStream(input)) {
             sound = new SoundData(stream.m_83764_(), stream.m_6206_());
         } catch (IOException error) {
-            failed.add(id);
+            if (ticket != null) {
+                System.getLogger("Stannum").log(System.Logger.Level.DEBUG, "Could not prewarm " + id, error);
+                return null;
+            }
+            synchronized (this) {
+                SoundData winner = playbackHit(id);
+                if (winner != null) return view(winner);
+                failed.add(id);
+            }
             Stannum.LOGGER.warn("Could not decode TacZ sound {}", id, error);
             return null;
         }
         int size = sound.byteBuffer().capacity();
-        if (maxBytes > 0 && size <= maxBytes) {
-            evictUntilFits(size, maxBytes);
-            decoded.put(id, sound);
-            cachedBytes += size;
+        synchronized (this) {
+            long maxBytes = budgetBytes.getAsLong();
+            if (ticket != null) {
+                // Only publish to the same active cache and only into unused space.
+                synchronized (GunSoundWarmup.class) {
+                    if (ticket.current() && !failed.contains(id) && !decoded.containsKey(id)
+                            && !prefetched.containsKey(id) && maxBytes > 0 && cachedBytes + size <= maxBytes) {
+                        prefetched.put(id, sound);
+                        cachedBytes += size;
+                    }
+                }
+                return null;
+            }
+            SoundData winner = playbackHit(id);
+            if (winner != null) return view(winner);
+            if (maxBytes > 0 && size <= maxBytes) {
+                evictUntilFits(size, maxBytes);
+                decoded.put(id, sound);
+                cachedBytes += size;
+            }
         }
         return view(sound);
     }
 
     private void evictUntilFits(int size, long maxBytes) {
-        var oldest = decoded.values().iterator();
+        if (!prefetched.isEmpty()) evict(prefetched, size, maxBytes);
+        if (cachedBytes + size > maxBytes) evict(decoded, size, maxBytes);
+    }
+
+    private void evict(Map<ResourceLocation, SoundData> entries, int size, long maxBytes) {
+        var oldest = entries.values().iterator();
         while (cachedBytes + size > maxBytes && oldest.hasNext()) {
             cachedBytes -= oldest.next().byteBuffer().capacity();
             oldest.remove();

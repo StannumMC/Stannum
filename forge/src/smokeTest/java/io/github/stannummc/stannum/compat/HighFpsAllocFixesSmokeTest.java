@@ -1,13 +1,15 @@
 package io.github.stannummc.stannum.compat;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.stannummc.stannum.TestPaths;
 import io.github.stannummc.stannum.compat.eclipticseasons.EclipticModelBytecodePatcher;
 import io.github.stannummc.stannum.compat.eclipticseasons.EclipticSeasonsCompat;
 import io.github.stannummc.stannum.compat.goety.render.GoetyRenderFrameCache;
-import io.github.stannummc.stannum.compat.xaero.XaeroRenderRadarCompat;
 import io.github.stannummc.stannum.engine.BytecodeProbe;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -16,11 +18,14 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.util.CubicSampler;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.state.BlockState;
@@ -36,7 +41,6 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
@@ -44,6 +48,7 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import sun.misc.Unsafe;
 
 import java.io.InputStream;
@@ -58,14 +63,14 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 /**
  * Offline verification for Dec 1 high-FPS allocation fixes:
  * - Fix #4: {@link EclipticModelBytecodePatcher} on real 0.10.x ModelManager & 0.15.6 ExtraModelManager (0 CIR/boxing)
  * - Fix #5: {@link GoetyRenderFrameCache} direct Player inventory hands with SoulsWeaponry IUltraHeavy parity
  * - Fix #6: {@link FogColorSamplePatcher} unwrapped & Embeddium++ @WrapOperation-wrapped FogRenderer +
- *           IEEE-754 bit-exact RGB parity across Overworld/Nether/End/custom DimensionSpecialEffects +
- *           {@link XaeroRenderRadarCompat#getCachedLightEmission(BlockState)} zero-lambda parity
+ *           IEEE-754 bit-exact RGB parity across Overworld/Nether/End/custom DimensionSpecialEffects
  * - Fault injection, circuit breakers, OptimizationWarnings, and kill-switches.
  */
 public final class HighFpsAllocFixesSmokeTest {
@@ -77,8 +82,6 @@ public final class HighFpsAllocFixesSmokeTest {
     private static final Map<Player, PlayerFixture> PLAYER_FIXTURES = new IdentityHashMap<>();
     private static final Map<ClientLevel, DimensionSpecialEffects> LEVEL_EFFECTS = new IdentityHashMap<>();
     private static final Map<BiomeManager, BiomeGrid> BIOME_GRIDS = new IdentityHashMap<>();
-    private static final Map<BlockState, Integer> BLOCK_LIGHT_VALUES = new IdentityHashMap<>();
-    private static final Map<BlockState, Boolean> BLOCK_THROW_FLAGS = new IdentityHashMap<>();
 
     private static final DynamicFixtures FIXTURES = new DynamicFixtures();
 
@@ -125,12 +128,12 @@ public final class HighFpsAllocFixesSmokeTest {
         testFix4EclipticModelPatcher010And0156();
         testFix5GoetyDirectPlayerHandsAndUltraHeavyParity();
         testFix6FogRendererPatcherAndBitExactRgbParity();
-        testFix6XaeroZeroLambdaAndCircuitBreaker();
+        testGoetyCommandHornFrameCache();
         testFaultInjectionCircuitBreakers();
         System.out.println("PASS: HighFpsAllocFixesSmokeTest verified (EclipticSeasons 0.10 ModelManager & 0.15.6 "
                 + "ExtraModelManager zero-CIR/boxing, GoetyRenderFrameCache zero-CIR Player hands + real SoulsWeaponry "
                 + "IUltraHeavy parity, FogRenderer unwrapped & @WrapOperation-wrapped zero-Vec3 IEEE-754 bit-exact "
-                + "Overworld/Nether/End/custom/TrueDarkness parity, Xaero zero-lambda light cache, and circuit breakers).");
+                + "Overworld/Nether/End/custom/TrueDarkness parity, Goety horn reentry, and circuit breakers).");
     }
 
     // -------------------------------------------------------------------------
@@ -447,32 +450,89 @@ public final class HighFpsAllocFixesSmokeTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Fix #6b: XaeroRenderRadarCompat zero-lambda getCachedLightEmission
-    // -------------------------------------------------------------------------
-    private static void testFix6XaeroZeroLambdaAndCircuitBreaker() throws Exception {
-        // Bytecode check: getCachedLightEmission must contain ZERO INVOKEDYNAMIC (no capturing lambda!)
-        ClassNode xaeroNode = loadClassNodeFromClasspath(
-                "io/github/stannummc/stannum/compat/xaero/XaeroRenderRadarCompat.class");
-        MethodNode getCached = findMethodByName(xaeroNode, "getCachedLightEmission");
-        require(getCached != null, "Missing getCachedLightEmission");
-        for (AbstractInsnNode n = getCached.instructions.getFirst(); n != null; n = n.getNext()) {
-            require(!(n instanceof InvokeDynamicInsnNode),
-                    "getCachedLightEmission must NOT contain INVOKEDYNAMIC capturing lambda!");
-        }
+    private static CallbackInfoReturnable<List<LivingEntity>> hornCall(
+            Level level, Player player, BiFunction<Level, Player, List<LivingEntity>> body) {
+        var callback = new CallbackInfoReturnable<List<LivingEntity>>("getEntities", true);
+        GoetyRenderFrameCache.tryCacheCommandHorn(level, player, callback, body);
+        return callback;
+    }
 
-        callTestHook(XaeroRenderRadarCompat.class, "resetGlowCacheForTest");
-        BlockState s0 = newFakeBlockState(0, false);
-        BlockState s15 = newFakeBlockState(15, false);
-        BlockState s7 = newFakeBlockState(7, false);
-        require(XaeroRenderRadarCompat.getCachedLightEmission(s0) == 0, "Expected light 0");
-        require(XaeroRenderRadarCompat.getCachedLightEmission(s15) == 15, "Expected light 15");
-        require(XaeroRenderRadarCompat.getCachedLightEmission(s7) == 7, "Expected light 7");
-        // Cache hit verification: mutate backing light -> cached value returned until invalidateGlowCache()
-        BLOCK_LIGHT_VALUES.put(s15, 3);
-        require(XaeroRenderRadarCompat.getCachedLightEmission(s15) == 15, "Expected cached light 15 before invalidate");
-        XaeroRenderRadarCompat.invalidateGlowCache();
-        require(XaeroRenderRadarCompat.getCachedLightEmission(s15) == 3, "Expected recomputed light 3 after invalidate");
+    private static void testGoetyCommandHornFrameCache() throws Exception {
+        Field client = findField(Minecraft.class, "f_90981_");
+        Field thread = findField(RenderSystem.class, "renderThread");
+        Object oldClient = client.get(null);
+        Object oldThread = thread.get(null);
+        var mc = (Minecraft) UNSAFE.allocateInstance(Minecraft.class);
+        var player = (LocalPlayer) UNSAFE.allocateInstance(LocalPlayer.class);
+        var other = (LocalPlayer) UNSAFE.allocateInstance(LocalPlayer.class);
+        ItemStack held = newItemStack((Item) UNSAFE.allocateInstance(Item.class), 1);
+        initPlayer(player, held, ItemStack.f_41583_, null);
+        ClientLevel level = newFakeClientLevel(new DimensionSpecialEffects.OverworldEffects());
+        ClientLevel foreign = newFakeClientLevel(new DimensionSpecialEffects.OverworldEffects());
+        findField(Entity.class, "f_19853_").set(player, level);
+        findField(Entity.class, "f_19853_").set(other, foreign);
+        mc.f_91074_ = player;
+        List<LivingEntity> result = new ArrayList<>(List.of(player));
+        BiFunction<Level, Player, List<LivingEntity>> unexpected = (l, p) -> {
+            throw new AssertionError("Horn bypass or cache hit re-entered the original method");
+        };
+        try {
+            client.set(null, mc);
+            thread.set(null, Thread.currentThread());
+            GoetyRenderFrameCache.clearAll();
+            require(!hornCall(level, player, unexpected).isCancelled(), "Outside a frame");
+            GoetyRenderFrameCache.onRenderTickStart();
+            if (!GoetyRenderFrameCache.ENABLED) {
+                require(!hornCall(level, player, unexpected).isCancelled(), "Disabled horn cache");
+                return;
+            }
+            require(!hornCall(null, player, unexpected).isCancelled(), "Null world");
+            require(!hornCall(foreign, player, unexpected).isCancelled(), "Mismatched world");
+            require(!hornCall(level, other, unexpected).isCancelled(), "Remote player");
+            var cached = hornCall(level, player, (l, p) -> {
+                require(!hornCall(l, p, unexpected).isCancelled(), "Nested horn call");
+                return result;
+            });
+            require(cached.isCancelled() && cached.getReturnValue() == result, "Horn result identity");
+            require(hornCall(level, player, unexpected).getReturnValue() == result, "Same frame hit");
+            Field entities = findField(GoetyRenderFrameCache.class, "cachedHornEntities");
+            Field key = findField(GoetyRenderFrameCache.class, "hornPlayerRef");
+            Object firstKey = key.get(null);
+            require(GoetyRenderFrameCache.findFocusCached(player, p -> held) == held, "Focus result");
+            require(GoetyRenderFrameCache.findTotemCached(player, p -> held) == held, "Totem result");
+            GoetyRenderFrameCache.onRenderTickEnd();
+            require(entities.get(null) == null && result.size() == 1, "End must release, not clear the list");
+            require(findField(GoetyRenderFrameCache.class, "focusMainHand").get(null) == null
+                    && findField(GoetyRenderFrameCache.class, "cachedFocus").get(null) == ItemStack.f_41583_
+                    && findField(GoetyRenderFrameCache.class, "cachedTotem").get(null) == ItemStack.f_41583_,
+                    "Frame end must release held item stacks");
+            GoetyRenderFrameCache.onRenderTickStart();
+            try {
+                hornCall(level, player, (l, p) -> { throw new IllegalStateException("fault"); });
+                throw new AssertionError("Expected horn computation failure");
+            } catch (IllegalStateException expected) {
+                require("fault".equals(expected.getMessage()), "Preserve original failure");
+            }
+            require(hornCall(level, player, (l, p) -> result).getReturnValue() == result, "Retry after failure");
+            require(key.get(null) == firstKey, "Reused player weak key");
+            GoetyRenderFrameCache.onRenderTickEnd();
+            GoetyRenderFrameCache.onRenderTickStart();
+            var switched = hornCall(level, player, (l, p) -> {
+                GoetyRenderFrameCache.clearAll();
+                return result;
+            });
+            require(switched.getReturnValue() == result && entities.get(null) == null, "No stale publish after unload");
+            require(((java.lang.ref.Reference<?>) firstKey).get() == null, "Unload releases weak key");
+            mc.f_91074_ = other;
+            GoetyRenderFrameCache.onRenderTickStart();
+            require(!hornCall(level, player, unexpected).isCancelled(), "Previous player after switch");
+            var next = hornCall(foreign, other, (l, p) -> List.of(p));
+            require(next.getReturnValue().get(0) == other && key.get(null) != firstKey, "New local player");
+        } finally {
+            GoetyRenderFrameCache.clearAll();
+            thread.set(null, oldThread);
+            client.set(null, oldClient);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -512,22 +572,6 @@ public final class HighFpsAllocFixesSmokeTest {
                 "shouldCutoutMipped", "(Lnet/minecraft/world/level/block/state/BlockState;)Z", null, null));
         require(EclipticModelBytecodePatcher.patch(malformedModel) == 0,
                 "Malformed ModelManager must return 0 without throwing");
-
-        // 4) XaeroRenderRadarCompat glowCache circuit breaker (faulty BlockState throws -> trips breaker & rethrows)
-        callTestHook(XaeroRenderRadarCompat.class, "resetGlowCacheForTest");
-        BlockState throwingState = newFakeBlockState(0, true);
-        boolean caught = false;
-        try {
-            XaeroRenderRadarCompat.getCachedLightEmission(throwingState);
-        } catch (IllegalStateException expected) {
-            caught = true;
-        }
-        require(caught, "Original BlockState exception semantics must be preserved on fallback");
-        require((boolean) callTestHook(XaeroRenderRadarCompat.class, "isGlowCacheDisabledForTest"),
-                "Xaero fault must trip glowCacheDisabled circuit breaker");
-        require(hasWarning("XaeroRenderRadarCompat.glowCache"),
-                "OptimizationWarnings must record XaeroRenderRadarCompat.glowCache");
-        callTestHook(XaeroRenderRadarCompat.class, "resetGlowCacheForTest");
     }
 
     private static Object callTestHook(Class<?> owner, String name) throws ReflectiveOperationException {
@@ -884,13 +928,6 @@ public final class HighFpsAllocFixesSmokeTest {
         return manager;
     }
 
-    private static BlockState newFakeBlockState(int light, boolean throwOnRead) throws Exception {
-        BlockState state = (BlockState) UNSAFE.allocateInstance(FIXTURES.blockStateClass);
-        BLOCK_LIGHT_VALUES.put(state, light);
-        BLOCK_THROW_FLAGS.put(state, throwOnRead);
-        return state;
-    }
-
     // Static hooks called by ASM-generated test subclasses
     public static Inventory hookGetInventory(Player player) {
         PlayerFixture pf = PLAYER_FIXTURES.get(player);
@@ -932,13 +969,6 @@ public final class HighFpsAllocFixesSmokeTest {
                 color.f_82481_ * (0.45D + brightness * 0.3D));
     }
 
-    public static int hookGetLightEmission(BlockState state) {
-        if (Boolean.TRUE.equals(BLOCK_THROW_FLAGS.get(state))) {
-            throw new IllegalStateException("simulated BlockState light failure");
-        }
-        return BLOCK_LIGHT_VALUES.getOrDefault(state, 0);
-    }
-
     public interface FakeUltraHeavyMarker {}
 
     private static final class DynamicFixtures extends ClassLoader {
@@ -949,7 +979,6 @@ public final class HighFpsAllocFixesSmokeTest {
         final Class<?> biomeManagerClass;
         final Class<?> customEffectsClass;
         final Class<?> mixinedEndEffectsClass;
-        final Class<?> blockStateClass;
 
         DynamicFixtures() {
             super(HighFpsAllocFixesSmokeTest.class.getClassLoader());
@@ -960,7 +989,6 @@ public final class HighFpsAllocFixesSmokeTest {
             this.biomeManagerClass = defineBiomeManager();
             this.customEffectsClass = defineCustomEffects();
             this.mixinedEndEffectsClass = defineMixinedEndEffects();
-            this.blockStateClass = defineBlockState();
         }
 
         private Class<?> defineHeavyItem() {
@@ -1112,24 +1140,6 @@ public final class HighFpsAllocFixesSmokeTest {
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "net/minecraft/world/phys/Vec3", "m_82490_",
                     "(D)Lnet/minecraft/world/phys/Vec3;", false);
             mv.visitInsn(Opcodes.ARETURN);
-            mv.visitMaxs(0, 0);
-            mv.visitEnd();
-            cw.visitEnd();
-            byte[] b = cw.toByteArray();
-            return defineClass(name.replace('/', '.'), b, 0, b.length);
-        }
-
-        private Class<?> defineBlockState() {
-            String name = "io/github/stannummc/stannum/compat/HighFpsTest$BlockState";
-            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null,
-                    "net/minecraft/world/level/block/state/BlockState", null);
-            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "m_60791_", "()I", null, null);
-            mv.visitCode();
-            mv.visitVarInsn(Opcodes.ALOAD, 0);
-            mv.visitMethodInsn(Opcodes.INVOKESTATIC, TEST_INTERNAL, "hookGetLightEmission",
-                    "(Lnet/minecraft/world/level/block/state/BlockState;)I", false);
-            mv.visitInsn(Opcodes.IRETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
             cw.visitEnd();

@@ -49,7 +49,7 @@ import java.util.zip.ZipInputStream;
 
 public final class StannumEngineAndCompatSmokeTest {
     private static final long MIB = 1024L * 1024L;
-    private static final int REGISTERED_MIXINS = 612;
+    private static final int REGISTERED_MIXINS = 613;
     private static final Set<String> NATIVE_ONLY_STOCK = Set.of(
             "minecraft:BatchNoiseChunkAccessMixin+BatchNoiseSliceProviderMixin+BatchNoiseMixin",
             "embeddium:NativeMeshUnpackMixin",
@@ -649,7 +649,7 @@ public final class StannumEngineAndCompatSmokeTest {
             testSingleHitModPatches(probe);
             testNativeTargets(probe);
             check(eval.totalMixinsCount() == REGISTERED_MIXINS, "Unexpected registered Mixin count: " + eval.totalMixinsCount());
-            check(eval.activeMixinsCount() == 402 - missingNativeMixins(),
+            check(eval.activeMixinsCount() == 403 - missingNativeMixins(),
                     "Unexpected active Mixin count on stock 1.6.8: "
                             + eval.activeMixinsCount() + " statuses=" + eval.unitStatuses());
             check(eval.containsMixin("ShaderVertexTailMixin")
@@ -1161,7 +1161,7 @@ public final class StannumEngineAndCompatSmokeTest {
                     "simplebedrockmodel 2.5.1 must be ACTIVE");
             check(eval.containsMixin("SbmV1BedrockBoneMixin") && !eval.containsMixin("SbmV1LegacyBedrockBoneMixin"),
                     "SBM 2.5.1 must select SbmV1BedrockBoneMixin and leave SbmV1LegacyBedrockBoneMixin standby");
-            check(eval.activeMixinsCount() == 421 - missingNativeMixins()
+            check(eval.activeMixinsCount() == 422 - missingNativeMixins()
                             && eval.skippedUpstreamCount() == 32 + missingNativeMixins(),
                     "Unexpected active/standby Mixins on 1.6.8 + SBW 0.8.9.2: "
                             + eval.activeMixinsCount() + " statuses=" + eval.unitStatuses());
@@ -1228,7 +1228,7 @@ public final class StannumEngineAndCompatSmokeTest {
                                 && eval.unitStatuses().get("superbwarfare:" + m) == MixinModule.Status.SKIPPED_UPSTREAM_CHANGED,
                         "SBW 0.8.8 must skip 0.8.9+-only Mixin cleanly: " + m);
             }
-            check(eval.activeMixinsCount() == 412 - missingNativeMixins()
+            check(eval.activeMixinsCount() == 413 - missingNativeMixins()
                             && eval.skippedUpstreamCount() == 36 + missingNativeMixins(),
                     "Unexpected Mixin counts on SBW 0.8.8: active="
                             + eval.activeMixinsCount() + " upstream=" + eval.skippedUpstreamCount());

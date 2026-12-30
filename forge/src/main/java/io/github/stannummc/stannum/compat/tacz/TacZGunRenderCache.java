@@ -1,6 +1,5 @@
 package io.github.stannummc.stannum.compat.tacz;
 
-import com.mojang.blaze3d.audio.SoundBuffer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -17,13 +16,13 @@ import com.tacz.guns.client.animation.statemachine.GunAnimationStateContext;
 import com.tacz.guns.client.model.BedrockGunModel;
 import com.tacz.guns.client.model.bedrock.BedrockCubeBox;
 import com.tacz.guns.client.model.bedrock.BedrockPart;
-import com.tacz.guns.client.resource.ClientAssetsManager;
 import com.tacz.guns.client.resource.GunDisplayInstance;
 import com.tacz.guns.client.resource.index.ClientAmmoIndex;
 import com.tacz.guns.client.resource.index.ClientAttachmentIndex;
 import com.tacz.guns.client.resource.index.ClientAttachmentSkinIndex;
 import com.tacz.guns.client.resource.index.ClientGunIndex;
 import com.tacz.guns.client.resource.pojo.display.gun.MuzzleFlash;
+import io.github.stannummc.stannum.audio.GunSoundWarmup;
 import io.github.stannummc.stannum.config.PerformanceSettings;
 import io.github.stannummc.stannum.mixin.tacz.TacZDisplayAccess;
 import net.minecraft.Util;
@@ -59,16 +58,11 @@ public final class TacZGunRenderCache {
             Boolean.parseBoolean(System.getProperty("stannum.taczHotbarPrewarm", "true"));
 
     private static final int MAX_WARMED_TEXTURES = 128;
-    private static final int MAX_WARMED_SOUNDS = 64;
     private static final int MAX_WARMED_DISPLAYS = 128;
-    private static final int MAX_SOUNDS_PER_MAP = 8;
     private static final int PREWARM_INTERVAL_TICKS = 15;
     private static final int TAG_STRING = 8;
 
     // Optional version-tolerant handles across TacZ 1.1.7, 1.1.8, and 1.2.0+.
-    private static final MethodHandle LEGACY_SOUND_BUFFERS =
-            findVirtual(ClientAssetsManager.class, "getSoundBuffers",
-                    MethodType.methodType(SoundBuffer.class, ResourceLocation.class));
     private static final MethodHandle DISPLAY_WARM_MODEL =
             findVirtual(GunDisplayInstance.class, "warmUpModel", MethodType.methodType(void.class));
     private static final MethodHandle DISPLAY_WARM_LOD =
@@ -98,7 +92,6 @@ public final class TacZGunRenderCache {
     private static int gunRenderDepth;
 
     private static final Set<ResourceLocation> WARMED_TEXTURES = new HashSet<>(MAX_WARMED_TEXTURES);
-    private static final Set<ResourceLocation> WARMED_SOUNDS = new HashSet<>(MAX_WARMED_SOUNDS);
     private static final Set<Object> WARMED_LAZY_ASSETS =
             Collections.newSetFromMap(new IdentityHashMap<>(MAX_WARMED_DISPLAYS));
     private static int prewarmTickCounter;
@@ -305,7 +298,7 @@ public final class TacZGunRenderCache {
 
     private static void clearWarmTracking() {
         WARMED_TEXTURES.clear();
-        WARMED_SOUNDS.clear();
+        GunSoundWarmup.reset();
         WARMED_LAZY_ASSETS.clear();
         reloadEpoch++;
     }
@@ -356,49 +349,36 @@ public final class TacZGunRenderCache {
             return;
         }
 
-        if (!renderPipelineWarmed) {
-            renderPipelineWarmed = true;
-            warmRenderPipelineOnce();
-        }
-
         var server = mc.m_91092_();
         boolean serverCalm = server == null || server.m_129903_() < 30.0f;
-        boolean warmAudio = serverCalm && PerformanceSettings.active().audioCacheMiB() >= 12;
+        boolean warmAudio = serverCalm && GunSoundWarmup.available()
+                && Integer.getInteger("stannum.taczSoundCacheMiB", PerformanceSettings.active().audioCacheMiB()) >= 12;
 
-        // Priority 1: main-hand, offhand, and hotbar (slots 0..8); Priority 2: remaining inventory slots.
-        if (tryWarmItemStack(textureManager, mc.f_91074_.m_21205_(), serverCalm, warmAudio)
-                || tryWarmItemStack(textureManager, mc.f_91074_.m_21206_(), serverCalm, warmAudio)) {
-            return;
-        }
-        int totalSlots = inventory.m_6643_();
-        int hotbarEnd = Math.min(9, totalSlots);
-        for (int slot = 0; slot < hotbarEnd; slot++) {
-            if (tryWarmItemStack(textureManager, inventory.m_8020_(slot), serverCalm, warmAudio)) {
-                return;
+        // Visit both hands, then the hotbar and the rest of the inventory in slot order.
+        // After a cold attachment we still find a gun on this tick, without starting more asset work.
+        boolean warmedAttachment = false;
+        int slots = inventory.m_6643_();
+        for (int slot = -2; slot < slots; slot++) {
+            ItemStack stack = switch (slot) {
+                case -2 -> mc.f_91074_.m_21205_();
+                case -1 -> mc.f_91074_.m_21206_();
+                default -> inventory.m_8020_(slot);
+            };
+            if (stack == null || stack.m_41619_()) continue;
+            var item = stack.m_41720_();
+            if (item instanceof IGun gun) {
+                if (!renderPipelineWarmed) {
+                    renderPipelineWarmed = true;
+                    warmRenderPipelineOnce();
+                }
+                if (warmedAttachment || tryWarmGun(textureManager, stack, gun, serverCalm, warmAudio)) return;
+            } else if (!warmedAttachment && item instanceof IAttachment attachment) {
+                ResourceLocation id = attachment.getAttachmentId(stack);
+                ResourceLocation skin = attachment.getSkinId(stack);
+                warmedAttachment = tryWarmAttachmentById(textureManager, id, skin, serverCalm, warmAudio);
+                if (warmedAttachment && renderPipelineWarmed) return;
             }
         }
-        for (int slot = hotbarEnd; slot < totalSlots; slot++) {
-            if (tryWarmItemStack(textureManager, inventory.m_8020_(slot), serverCalm, warmAudio)) {
-                return;
-            }
-        }
-    }
-
-    private static boolean tryWarmItemStack(TextureManager textureManager, ItemStack stack,
-                                            boolean serverCalm, boolean warmAudio) {
-        if (stack == null || stack.m_41619_()) {
-            return false;
-        }
-        var item = stack.m_41720_();
-        if (item instanceof IGun iGun) {
-            return tryWarmGun(textureManager, stack, iGun, serverCalm, warmAudio);
-        }
-        if (item instanceof IAttachment iAttachment) {
-            ResourceLocation attachmentId = iAttachment.getAttachmentId(stack);
-            ResourceLocation skinId = iAttachment.getSkinId(stack);
-            return tryWarmAttachmentById(textureManager, attachmentId, skinId, serverCalm, warmAudio);
-        }
-        return false;
     }
 
     private static boolean tryWarmGun(TextureManager textureManager, ItemStack stack, IGun iGun,
@@ -407,6 +387,10 @@ public final class TacZGunRenderCache {
         if (display == null) {
             return false;
         }
+        // Submit one speculative sound alongside the existing model/texture work. A cold
+        // texture must not postpone the first gunshot for several more warmup intervals.
+        boolean scheduled = warmAudio && (Object) display instanceof TacZDisplayAccess access
+                && tryWarmSoundMap(access.stannum$sounds());
         if (serverCalm && tryWarmDisplayLazyAssets(display)) {
             return true;
         }
@@ -450,17 +434,11 @@ public final class TacZGunRenderCache {
                 attachmentId = iGun.getBuiltInAttachmentId(stack, type);
             }
             if (!DefaultAssets.isEmptyAttachmentId(attachmentId)
-                    && tryWarmAttachmentById(textureManager, attachmentId, skinId, serverCalm, warmAudio)) {
+                    && tryWarmAttachmentById(textureManager, attachmentId, skinId, serverCalm, warmAudio && !scheduled)) {
                 return true;
             }
         }
-
-        if (warmAudio && LEGACY_SOUND_BUFFERS != null && (Object) display instanceof TacZDisplayAccess access) {
-            if (tryWarmSoundMap(access.stannum$sounds())) {
-                return true;
-            }
-        }
-        return false;
+        return scheduled;
     }
 
     private static boolean tryWarmDisplayLazyAssets(GunDisplayInstance display) {
@@ -527,38 +505,11 @@ public final class TacZGunRenderCache {
                 return true;
             }
         }
-        return warmAudio && LEGACY_SOUND_BUFFERS != null && tryWarmSoundMap(attachmentIndex.getSounds());
+        return warmAudio && tryWarmSoundMap(attachmentIndex.getSounds());
     }
 
     private static boolean tryWarmSoundMap(Map<String, ?> sounds) {
-        if (LEGACY_SOUND_BUFFERS == null || sounds == null || sounds.isEmpty()) {
-            return false;
-        }
-        int checked = 0;
-        for (Object value : sounds.values()) {
-            if (!(value instanceof ResourceLocation soundId)) {
-                continue;
-            }
-            if (++checked > MAX_SOUNDS_PER_MAP) {
-                break;
-            }
-            if (WARMED_SOUNDS.contains(soundId)) {
-                continue;
-            }
-            if (WARMED_SOUNDS.size() >= MAX_WARMED_SOUNDS) {
-                return false;
-            }
-            WARMED_SOUNDS.add(soundId);
-            Util.m_183991_().execute(() -> {
-                try {
-                    SoundBuffer ignored = (SoundBuffer) LEGACY_SOUND_BUFFERS.invokeExact(
-                            ClientAssetsManager.INSTANCE, soundId);
-                } catch (Throwable ignored) {
-                }
-            });
-            return true;
-        }
-        return false;
+        return GunSoundWarmup.warm(sounds, Util.m_183991_());
     }
 
     private static boolean tryWarmTexture(TextureManager textureManager, ResourceLocation texture) {

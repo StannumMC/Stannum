@@ -114,33 +114,35 @@ public final class GoetyRenderFrameCache {
     public static void onRenderTickEnd() {
         if (RenderSystem.isOnRenderThread()) {
             inRenderPass = false;
-            focusMainHand = focusOffHand = null;
-            focusMainTag = focusOffTag = null;
-            cachedFocus = cachedTotem = ItemStack.EMPTY;
-            cachedHornEntities = null;
+            releaseFrameReferences();
             if (!SWIRL_FRAME_TYPES.isEmpty()) {
                 SWIRL_FRAME_TYPES.clear();
             }
         }
     }
 
+    private static void releaseFrameReferences() {
+        if (focusMainHand != null) {
+            focusMainHand = focusOffHand = null;
+            focusMainTag = focusOffTag = null;
+            cachedFocus = ItemStack.EMPTY;
+        }
+        // The original list may still be in use by the caller.
+        if (cachedHornEntities != null) cachedHornEntities = null;
+        if (cachedTotem != ItemStack.EMPTY) cachedTotem = ItemStack.EMPTY;
+    }
+
     public static void clearAll() {
         inRenderPass = false;
         renderFrameEpoch++;
         focusEpoch = 0L;
-        focusPlayerRef = new WeakReference<>(null);
-        focusMainHand = null;
-        focusMainTag = null;
-        focusOffHand = null;
-        focusOffTag = null;
-        cachedFocus = ItemStack.EMPTY;
+        focusPlayerRef.clear();
         hornEpoch = 0L;
-        hornPlayerRef = new WeakReference<>(null);
-        hornLevelRef = new WeakReference<>(null);
-        cachedHornEntities = null;
+        hornPlayerRef.clear();
+        hornLevelRef.clear();
         totemEpoch = 0L;
-        totemPlayerRef = new WeakReference<>(null);
-        cachedTotem = ItemStack.EMPTY;
+        totemPlayerRef.clear();
+        releaseFrameReferences();
         RENDER_WORLD_CUBES.clear();
         SWIRL_FRAME_TYPES.clear();
     }
@@ -156,14 +158,11 @@ public final class GoetyRenderFrameCache {
         return computingFocus;
     }
 
-    public static boolean isComputingHorn() {
-        return computingHorn;
-    }
-
     public static ItemStack findFocusCached(LivingEntity entity, Function<LivingEntity, ItemStack> original) {
         if (computingFocus || !canUseRenderFrameCacheFor(entity)) {
             return original.apply(entity);
         }
+        long epoch = renderFrameEpoch;
         ItemStack main = readMainHandDirectOrFallback(entity);
         ItemStack off = readOffHandDirectOrFallback(entity, main);
         if (main.isEmpty() && off.isEmpty()) {
@@ -171,8 +170,8 @@ public final class GoetyRenderFrameCache {
         }
         DataComponentPatch mainTag = main.getComponentsPatch();
         DataComponentPatch offTag = off.getComponentsPatch();
-        if (focusEpoch == renderFrameEpoch
-                && focusPlayerRef.get() == entity
+        if (focusEpoch == epoch
+                && focusPlayerRef.refersTo(entity)
                 && main == focusMainHand
                 && mainTag.equals(focusMainTag)
                 && off == focusOffHand
@@ -182,8 +181,9 @@ public final class GoetyRenderFrameCache {
         computingFocus = true;
         try {
             ItemStack computed = original.apply(entity);
-            focusEpoch = renderFrameEpoch;
-            focusPlayerRef = new WeakReference<>(entity);
+            if (!inRenderPass || epoch != renderFrameEpoch) return computed != null ? computed : ItemStack.EMPTY;
+            focusEpoch = epoch;
+            if (!focusPlayerRef.refersTo(entity)) focusPlayerRef = new WeakReference<>(entity);
             focusMainHand = main;
             focusMainTag = mainTag;
             focusOffHand = off;
@@ -368,40 +368,49 @@ public final class GoetyRenderFrameCache {
         return directHandsDisabled;
     }
 
-    public static List<LivingEntity> getCommandHornEntitiesCached(
-            Level level, Player player, BiFunction<Level, Player, List<LivingEntity>> original) {
+    public static void tryCacheCommandHorn(
+            Level level, Player player, CallbackInfoReturnable<List<LivingEntity>> callback,
+            BiFunction<Level, Player, List<LivingEntity>> original) {
+        // Called at HEAD. A bypass must leave this call uncancelled; invoking the method here would re-enter HEAD.
         if (computingHorn || !canUseRenderFrameCacheFor(player) || level == null || level != player.level()) {
-            return original.apply(level, player);
+            return;
         }
-        if (hornEpoch == renderFrameEpoch
-                && hornPlayerRef.get() == player
-                && hornLevelRef.get() == level
+        long epoch = renderFrameEpoch;
+        if (hornEpoch == epoch
+                && hornPlayerRef.refersTo(player)
+                && hornLevelRef.refersTo(level)
                 && cachedHornEntities != null) {
-            return cachedHornEntities;
+            callback.setReturnValue(cachedHornEntities);
+            return;
         }
+        List<LivingEntity> computed;
         computingHorn = true;
         try {
-            List<LivingEntity> computed = original.apply(level, player);
-            hornEpoch = renderFrameEpoch;
-            hornPlayerRef = new WeakReference<>(player);
-            hornLevelRef = new WeakReference<>(level);
-            cachedHornEntities = computed;
-            return computed;
+            computed = original.apply(level, player);
         } finally {
             computingHorn = false;
         }
+        if (epoch == renderFrameEpoch && inRenderPass) {
+            if (!hornPlayerRef.refersTo(player)) hornPlayerRef = new WeakReference<>(player);
+            if (!hornLevelRef.refersTo(level)) hornLevelRef = new WeakReference<>(level);
+            hornEpoch = epoch;
+            cachedHornEntities = computed;
+        }
+        callback.setReturnValue(computed);
     }
 
     public static ItemStack findTotemCached(Player player, Function<Player, ItemStack> original) {
         if (!canUseRenderFrameCacheFor(player)) {
             return original.apply(player);
         }
-        if (totemEpoch == renderFrameEpoch && totemPlayerRef.get() == player) {
+        long epoch = renderFrameEpoch;
+        if (totemEpoch == epoch && totemPlayerRef.refersTo(player)) {
             return cachedTotem;
         }
         ItemStack computed = original.apply(player);
-        totemEpoch = renderFrameEpoch;
-        totemPlayerRef = new WeakReference<>(player);
+        if (!inRenderPass || epoch != renderFrameEpoch) return computed != null ? computed : ItemStack.EMPTY;
+        totemEpoch = epoch;
+        if (!totemPlayerRef.refersTo(player)) totemPlayerRef = new WeakReference<>(player);
         cachedTotem = computed != null ? computed : ItemStack.EMPTY;
         return cachedTotem;
     }

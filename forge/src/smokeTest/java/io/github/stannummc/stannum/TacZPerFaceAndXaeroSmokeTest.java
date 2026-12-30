@@ -62,7 +62,6 @@ public final class TacZPerFaceAndXaeroSmokeTest {
 
         verifyZeroActiveFaces(poses);
         int checkedVertices = verifyPerFaceCountsAndDirectParity(poses);
-        verifyXaeroGlowCacheAndInvalidation();
         verifyXaeroFastIntPaletteInvariant();
         verifyRadarOverrideDetection();
         verifyBytecodeProbesStockLatestAndMutated();
@@ -282,41 +281,6 @@ public final class TacZPerFaceAndXaeroSmokeTest {
         }
     }
 
-    private static void verifyXaeroGlowCacheAndInvalidation() {
-        XaeroRenderRadarCompat.invalidateGlowCache();
-        Object stateStone = new Object();
-        Object stateLantern = new Object();
-        AtomicInteger stoneCalls = new AtomicInteger();
-        AtomicInteger lanternCalls = new AtomicInteger();
-
-        for (int i = 0; i < 500; i++) {
-            int s = XaeroRenderRadarCompat.getCachedIntByIdentity(stateStone, () -> {
-                stoneCalls.incrementAndGet();
-                return 0;
-            });
-            int l = XaeroRenderRadarCompat.getCachedIntByIdentity(stateLantern, () -> {
-                lanternCalls.incrementAndGet();
-                return 15;
-            });
-            if (s != 0 || l != 15) {
-                throw new AssertionError("Unexpected cached light emission values: " + s + ", " + l);
-            }
-        }
-        if (stoneCalls.get() != 1 || lanternCalls.get() != 1) {
-            throw new AssertionError("Expected exactly 1 supplier call per BlockState key, got "
-                    + stoneCalls.get() + " and " + lanternCalls.get());
-        }
-
-        XaeroRenderRadarCompat.invalidateGlowCache();
-        int afterInvalidate = XaeroRenderRadarCompat.getCachedIntByIdentity(stateLantern, () -> {
-            lanternCalls.incrementAndGet();
-            return 7;
-        });
-        if (afterInvalidate != 7 || lanternCalls.get() != 2) {
-            throw new AssertionError("invalidateGlowCache() failed to evict stale value");
-        }
-    }
-
     private static void verifyXaeroFastIntPaletteInvariant() {
         FastIntPalette palette = FastIntPalette.Builder.begin().setMaxCountPerElement(64).build();
         for (int i = 0; i < 32; i++) {
@@ -361,15 +325,12 @@ public final class TacZPerFaceAndXaeroSmokeTest {
     private static void verifyBytecodeProbesStockLatestAndMutated() throws Exception {
         // 1. Dependency missing -> all predicates false without loading classes
         BytecodeProbe emptyProbe = new BytecodeProbe(name -> null);
-        if (matchesGlowMixin(emptyProbe) || matchesPaletteMixin(emptyProbe) || matchesRadarMixin(emptyProbe)) {
+        if (matchesPaletteMixin(emptyProbe) || matchesRadarMixin(emptyProbe)) {
             throw new AssertionError("Predicates must evaluate to false when Xaero mods are absent");
         }
 
         // 2. Stock classpath JARs (Xaero World Map 1.39.4, Xaero Minimap 25.2.0, TacZ 1.1.7)
         BytecodeProbe stockProbe = BytecodeProbe.fromClassLoader(TacZPerFaceAndXaeroSmokeTest.class.getClassLoader());
-        if (!matchesGlowMixin(stockProbe)) {
-            throw new AssertionError("XaeroWorldMapGlowMixin predicate failed on stock World Map 1.39.4");
-        }
         if (!matchesPaletteMixin(stockProbe)) {
             throw new AssertionError("XaeroWorldMapPaletteMixin predicate failed on stock World Map 1.39.4");
         }
@@ -387,9 +348,6 @@ public final class TacZPerFaceAndXaeroSmokeTest {
                     latestMinimap.toUri().toURL()
             }, null)) {
                 BytecodeProbe latestProbe = BytecodeProbe.fromClassLoader(latestLoader);
-                if (!matchesGlowMixin(latestProbe)) {
-                    throw new AssertionError("XaeroWorldMapGlowMixin predicate failed on World Map 1.47.0");
-                }
                 if (!matchesPaletteMixin(latestProbe)) {
                     throw new AssertionError("XaeroWorldMapPaletteMixin predicate failed on World Map 1.47.0");
                 }
@@ -415,31 +373,20 @@ public final class TacZPerFaceAndXaeroSmokeTest {
             if (node == null) {
                 return null;
             }
-            if (name.equals("xaero.map.MapWriter")) {
+            if (name.equals("xaero.map.palette.FastIntPalette")) {
                 ClassNode copy = new ClassNode();
                 node.accept(copy);
-                copy.methods.removeIf(m -> m.name.equals("isGlowing"));
+                copy.methods.removeIf(m -> m.name.equals("add"));
                 return copy;
             }
             return node;
         });
-        if (matchesGlowMixin(mutatedProbe)) {
-            throw new AssertionError("Mutated MapWriter without isGlowing must disable XaeroWorldMapGlowMixin");
+        if (matchesPaletteMixin(mutatedProbe)) {
+            throw new AssertionError("Mutated FastIntPalette without add must disable the palette optimization");
         }
-        if (!matchesPaletteMixin(mutatedProbe)) {
-            throw new AssertionError("Unrelated FastIntPalette optimization must remain enabled when MapWriter mutates");
+        if (!matchesRadarMixin(mutatedProbe)) {
+            throw new AssertionError("Minimap radar must stay enabled when World Map's palette changes");
         }
-    }
-
-    private static boolean matchesGlowMixin(BytecodeProbe probe) {
-        return probe.methodCallsOnce(
-                "xaero.map.MapWriter",
-                "isGlowing",
-                "(Lnet/minecraft/world/level/block/state/BlockState;)Z",
-                "net/minecraft/world/level/block/state/BlockState",
-                "m_60791_",
-                "()I")
-                && probe.hasMethod("xaero.map.MapWriter", "requestCachedColoursClear", "()V");
     }
 
     private static boolean matchesPaletteMixin(BytecodeProbe probe) {

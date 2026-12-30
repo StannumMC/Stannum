@@ -22,11 +22,6 @@ public abstract class GoetyClientCommandHornCacheMixin {
     )
     private static void stannum$cacheCommandHornEntitiesDuringRenderPass(
             Level level, Player player, CallbackInfoReturnable<List<LivingEntity>> cir) {
-        if (GoetyRenderFrameCache.isComputingHorn()
-                || !GoetyRenderFrameCache.canUseRenderFrameCacheFor(player)) {
-            return;
-        }
-        cir.setReturnValue(
-                GoetyRenderFrameCache.getCommandHornEntitiesCached(level, player, CommandHorn::getEntities));
+        GoetyRenderFrameCache.tryCacheCommandHorn(level, player, cir, CommandHorn::getEntities);
     }
 }

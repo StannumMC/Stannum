@@ -239,48 +239,34 @@ public final class TacZGunRenderCache {
             return;
         }
 
-        if (!renderPipelineWarmed) {
-            renderPipelineWarmed = true;
-            warmRenderPipelineOnce();
-        }
-
         var server = mc.getSingleplayerServer();
         boolean serverCalm = server == null || server.getAverageTickTimeNanos() / 1_000_000.0 < 30.0f;
 
-        // Priority 1: main-hand, offhand, and hotbar (slots 0..8); Priority 2: remaining inventory slots.
-        if (tryWarmItemStack(textureManager, mc.player.getMainHandItem(), serverCalm)
-                || tryWarmItemStack(textureManager, mc.player.getOffhandItem(), serverCalm)) {
-            return;
-        }
-        int totalSlots = inventory.getContainerSize();
-        int hotbarEnd = Math.min(9, totalSlots);
-        for (int slot = 0; slot < hotbarEnd; slot++) {
-            if (tryWarmItemStack(textureManager, inventory.getItem(slot), serverCalm)) {
-                return;
+        // Visit both hands, then the hotbar and the rest of the inventory in slot order.
+        // After a cold attachment we still find a gun on this tick, without starting more asset work.
+        boolean warmedAttachment = false;
+        int slots = inventory.getContainerSize();
+        for (int slot = -2; slot < slots; slot++) {
+            ItemStack stack = switch (slot) {
+                case -2 -> mc.player.getMainHandItem();
+                case -1 -> mc.player.getOffhandItem();
+                default -> inventory.getItem(slot);
+            };
+            if (stack == null || stack.isEmpty()) continue;
+            var item = stack.getItem();
+            if (item instanceof IGun gun) {
+                if (!renderPipelineWarmed) {
+                    renderPipelineWarmed = true;
+                    warmRenderPipelineOnce();
+                }
+                if (warmedAttachment || tryWarmGun(textureManager, stack, gun, serverCalm)) return;
+            } else if (!warmedAttachment && item instanceof IAttachment attachment) {
+                ResourceLocation id = attachment.getAttachmentId(stack);
+                ResourceLocation skin = attachment.getSkinId(stack);
+                warmedAttachment = tryWarmAttachmentById(textureManager, id, skin, serverCalm);
+                if (warmedAttachment && renderPipelineWarmed) return;
             }
         }
-        for (int slot = hotbarEnd; slot < totalSlots; slot++) {
-            if (tryWarmItemStack(textureManager, inventory.getItem(slot), serverCalm)) {
-                return;
-            }
-        }
-    }
-
-    private static boolean tryWarmItemStack(TextureManager textureManager, ItemStack stack,
-                                            boolean serverCalm) {
-        if (stack == null || stack.isEmpty()) {
-            return false;
-        }
-        var item = stack.getItem();
-        if (item instanceof IGun iGun) {
-            return tryWarmGun(textureManager, stack, iGun, serverCalm);
-        }
-        if (item instanceof IAttachment iAttachment) {
-            ResourceLocation attachmentId = iAttachment.getAttachmentId(stack);
-            ResourceLocation skinId = iAttachment.getSkinId(stack);
-            return tryWarmAttachmentById(textureManager, attachmentId, skinId, serverCalm);
-        }
-        return false;
     }
 
     private static boolean tryWarmGun(TextureManager textureManager, ItemStack stack, IGun iGun,
