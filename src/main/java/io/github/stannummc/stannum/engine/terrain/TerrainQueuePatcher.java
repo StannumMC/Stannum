@@ -37,9 +37,6 @@ public final class TerrainQueuePatcher {
     private static final String READER = BASE + "util/collections/ReadQueue";
     private static final String WRITER = BASE + "util/collections/WriteQueue";
     private static final String CULLER = BASE + "render/chunk/occlusion/OcclusionCuller";
-    private static final String DISTANCE_HOLDER = CULLER + "$DistanceFilterHolder";
-    private static final String DISTANCE_FILTER =
-            "org/embeddedt/embeddium/api/render/chunk/RenderSectionDistanceFilter";
     private static final String VISITOR = CULLER + "$Visitor";
     private static final String VIS_ENCODING = BASE + "render/chunk/occlusion/VisibilityEncoding";
     private static final String VIEWPORT = BASE + "render/viewport/Viewport";
@@ -65,9 +62,6 @@ public final class TerrainQueuePatcher {
     private static final String OUTWARD_BODY = "601924ed783119c9d98ae35097d2920bb076341136ce430b7b71acee5b28d3ee";
     private static final String EMBEDDIUM_PROCESS_BODY = "40e803f9943957d457352308c6f408ebd935ef9d362eba1c3cceeb79ae2c8963";
     private static final String FLEROVIUM_PROCESS_BODY = "f8867a9c031b7776531f636f5a91eda069c51df72116d781143855cc2cc60c85";
-    private static final String SECTION_VISIBLE_BODY = "16a0424de5d920261b5bd190acbbd6732ffc733679170f082f2e898aba6e5b8b";
-    private static final String DISTANCE_BODY = "653dbad18b3c144872c2aa1aa80af294e72bd9e33300d0101462213a89ae828a";
-    private static final String NEAREST_BODY = "540f25d1f688a50f7301e6acfd30051c4699681becc5afb6924d85a7dabb9ce3";
 
     private static final String[] ADJ_FIELDS = {
             "adjacentDown", "adjacentUp", "adjacentNorth", "adjacentSouth", "adjacentWest", "adjacentEast"
@@ -182,13 +176,8 @@ public final class TerrainQueuePatcher {
                 return;
             }
             boolean flerovium = kind == ProcessQueueKind.FLEROVIUM;
-            boolean hasDefaultFilter = matchesBody(target, "isSectionVisible",
-                    "(L" + SECTION + ";L" + VIEWPORT + ";F)Z", SECTION_VISIBLE_BODY)
-                    && matchesBody(target, "isWithinRenderDistance",
-                    "(L" + BASE + "render/viewport/CameraTransform;L" + SECTION + ";F)Z", DISTANCE_BODY)
-                    && matchesBody(target, "nearestToZero", "(II)I", NEAREST_BODY);
-            target.methods.add(buildHoistedProcessQueue(true, flerovium, hasDefaultFilter));
-            target.methods.add(buildHoistedProcessQueue(false, flerovium, hasDefaultFilter));
+            target.methods.add(buildHoistedProcessQueue(true, flerovium));
+            target.methods.add(buildHoistedProcessQueue(false, flerovium));
 
             LabelNode checkNoIncoming = new LabelNode();
             LabelNode fallback = new LabelNode();
@@ -276,7 +265,7 @@ public final class TerrainQueuePatcher {
         return method != null && method.tryCatchBlocks.isEmpty() && shape.equals(NativeKernelPatcher.shape(target, method));
     }
 
-    private static MethodNode buildHoistedProcessQueue(boolean withIncoming, boolean flerovium, boolean hasDefaultFilter) {
+    private static MethodNode buildHoistedProcessQueue(boolean withIncoming, boolean flerovium) {
         MethodNode m = new MethodNode(
                 ACC_PRIVATE | ACC_STATIC | ACC_SYNTHETIC,
                 withIncoming ? HOISTED_WITH_INCOMING : HOISTED_NO_INCOMING,
@@ -288,37 +277,16 @@ public final class TerrainQueuePatcher {
         // Copy inputEnd to slot 8 before reusing slot 6 for the read array. Slot 7 is the read cursor.
         // Locals: 6=readElems, 7=r, 8=rEnd, 9=writeElems, 10=w, 11=wLimit,
         //         12=originX, 13=originY, 14=originZ, 15=section, 16=outgoing,
-        //         17=adj, 18=visible, 19=caught, 20=safeBoxChunks, 21=outwardHint
+        //         17=adj, 18=visible, 19=caught, 20=outward
         LabelNode waveStart = new LabelNode();
         LabelNode waveEnd = new LabelNode();
         LabelNode waveFailure = new LabelNode();
         LabelNode loop = new LabelNode();
         LabelNode loopEnd = new LabelNode();
         LabelNode hasCap = new LabelNode();
-        LabelNode customFilter = new LabelNode();
-        LabelNode filterReady = new LabelNode();
 
         out.add(new VarInsnNode(ILOAD, 6));
         out.add(new VarInsnNode(ISTORE, 8));
-        // Compute inscribed-cube safeBoxChunks when using Embeddium's default cylinder distance filter;
-        // if any mod replaced DistanceFilterHolder.INSTANCE (or on forks without DistanceFilterHolder),
-        // set safeBoxChunks = -1 so every section runs exact OcclusionCuller.isSectionVisible while
-        // keeping the hoisted queue fast path!
-        if (hasDefaultFilter) {
-            out.add(new FieldInsnNode(GETSTATIC, DISTANCE_HOLDER, "INSTANCE", "L" + DISTANCE_FILTER + ";"));
-            out.add(new FieldInsnNode(GETSTATIC, DISTANCE_FILTER, "DEFAULT", "L" + DISTANCE_FILTER + ";"));
-            out.add(new JumpInsnNode(IF_ACMPNE, customFilter));
-            out.add(new VarInsnNode(FLOAD, 2));
-            out.add(new MethodInsnNode(INVOKESTATIC, FAST_QUEUE, "computeSafeBoxChunks", "(F)I", true));
-            out.add(new JumpInsnNode(GOTO, filterReady));
-            out.add(customFilter);
-            out.add(new InsnNode(ICONST_M1));
-            out.add(filterReady);
-            out.add(new VarInsnNode(ISTORE, 20));
-        } else {
-            out.add(new InsnNode(ICONST_M1));
-            out.add(new VarInsnNode(ISTORE, 20));
-        }
 
         // Both queues have been checked against the final QueueImpl layout.
         out.add(new VarInsnNode(ALOAD, 4));
@@ -368,33 +336,12 @@ public final class TerrainQueuePatcher {
         out.add(new VarInsnNode(ALOAD, 15));
         out.add(new JumpInsnNode(IFNULL, loopEnd));
 
-        // Fused inscribed-box check + outward mask: >= 0 means guaranteed inside default distance AND
-        // local 21 already holds exact outwardDirections; < 0 falls back to full isSectionVisible.
-        out.add(new VarInsnNode(ILOAD, 12));
-        out.add(new VarInsnNode(ILOAD, 13));
-        out.add(new VarInsnNode(ILOAD, 14));
-        out.add(new VarInsnNode(ILOAD, 20));
-        out.add(new VarInsnNode(ALOAD, 15));
-        out.add(new MethodInsnNode(INVOKESTATIC, FAST_QUEUE, "outwardIfInsideSafeBox",
-                "(IIIIL" + SECTION + ";)I", true));
-        out.add(new VarInsnNode(ISTORE, 21));
-
-        LabelNode slowVisibility = new LabelNode();
-        LabelNode visChecked = new LabelNode();
-        out.add(new VarInsnNode(ILOAD, 21));
-        out.add(new JumpInsnNode(IFLT, slowVisibility));
-        out.add(new VarInsnNode(ALOAD, 1));
-        out.add(new VarInsnNode(ALOAD, 15));
-        out.add(new MethodInsnNode(INVOKESTATIC, CULLER, "isWithinFrustum",
-                "(L" + VIEWPORT + ";L" + SECTION + ";)Z", false));
-        out.add(new JumpInsnNode(GOTO, visChecked));
-        out.add(slowVisibility);
+        // Always call the active distance and frustum policy, including modded filters.
         out.add(new VarInsnNode(ALOAD, 15));
         out.add(new VarInsnNode(ALOAD, 1));
         out.add(new VarInsnNode(FLOAD, 2));
         out.add(new MethodInsnNode(INVOKESTATIC, CULLER, "isSectionVisible",
                 "(L" + SECTION + ";L" + VIEWPORT + ";F)Z", false));
-        out.add(visChecked);
 
         if (flerovium) {
             out.add(new JumpInsnNode(IFEQ, loop));
@@ -411,18 +358,14 @@ public final class TerrainQueuePatcher {
             out.add(new VarInsnNode(ILOAD, 18));
             out.add(new JumpInsnNode(IFEQ, loop));
         }
-        // Reuse the outgoing mask from the distance check when available.
-        LabelNode haveOutward = new LabelNode();
-        out.add(new VarInsnNode(ILOAD, 21));
-        out.add(new JumpInsnNode(IFGE, haveOutward));
+        // Compute the mask only once, after rejecting invisible sections.
         out.add(new VarInsnNode(ILOAD, 12));
         out.add(new VarInsnNode(ILOAD, 13));
         out.add(new VarInsnNode(ILOAD, 14));
         out.add(new VarInsnNode(ALOAD, 15));
         out.add(new MethodInsnNode(INVOKESTATIC, FAST_QUEUE, "outwardDirections",
                 "(IIIL" + SECTION + ";)I", true));
-        out.add(new VarInsnNode(ISTORE, 21));
-        out.add(haveOutward);
+        out.add(new VarInsnNode(ISTORE, 20));
 
         if (withIncoming) {
             if (flerovium) {
@@ -438,7 +381,7 @@ public final class TerrainQueuePatcher {
             out.add(new VarInsnNode(ALOAD, 15));
             out.add(new MethodInsnNode(INVOKEVIRTUAL, SECTION, "getIncomingDirections", "()I", false));
             out.add(new MethodInsnNode(INVOKESTATIC, VIS_ENCODING, "getConnections", "(JI)I", false));
-            out.add(new VarInsnNode(ILOAD, 21));
+            out.add(new VarInsnNode(ILOAD, 20));
             out.add(new InsnNode(IAND));
             out.add(new VarInsnNode(ALOAD, 15));
             out.add(new MethodInsnNode(INVOKEVIRTUAL, SECTION, "getAdjacentMask", "()I", false));
@@ -447,7 +390,7 @@ public final class TerrainQueuePatcher {
             out.add(new VarInsnNode(ISTORE, 16));
             out.add(new JumpInsnNode(IFEQ, loop));
         } else {
-            out.add(new VarInsnNode(ILOAD, 21));
+            out.add(new VarInsnNode(ILOAD, 20));
             out.add(new VarInsnNode(ALOAD, 15));
             out.add(new MethodInsnNode(INVOKEVIRTUAL, SECTION, "getAdjacentMask", "()I", false));
             out.add(new InsnNode(IAND));
@@ -547,7 +490,7 @@ public final class TerrainQueuePatcher {
 
         m.tryCatchBlocks.add(new TryCatchBlockNode(waveStart, waveEnd, waveFailure, null));
         m.maxStack = 6;
-        m.maxLocals = 22;
+        m.maxLocals = 21;
         return m;
     }
 

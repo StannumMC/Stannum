@@ -55,11 +55,6 @@ final class ClientMixinModules {
                 .mixin("XaeroWorldMapCaveStartMixin", "stannum.xaeroCaveStabilizer", p ->
                         p.hasMethod("xaero.map.misc.CaveStartCalculator", "getCaving",
                                 "(DDDLnet/minecraft/world/level/Level;)I"))
-                .mixin("XaeroWorldMapGlowMixin", "stannum.xaeroFastGlowCache", p ->
-                        p.methodCallsOnce("xaero.map.MapWriter", "isGlowing",
-                                "(Lnet/minecraft/world/level/block/state/BlockState;)Z",
-                                "net/minecraft/world/level/block/state/BlockState", "m_60791_", "()I")
-                                && p.hasMethod("xaero.map.MapWriter", "requestCachedColoursClear", "()V"))
                 .mixin("XaeroTextureDecodeMixin", "stannum.xaeroMemoryTextureDecode", p ->
                         p.methodCallsOnce("xaero.map.MapWriter", "loadBlockColourFromTexture",
                                 "(Lnet/minecraft/world/level/block/state/BlockState;ZLnet/minecraft/world/level/Level;"

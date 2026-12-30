@@ -3,6 +3,7 @@ package io.github.stannummc.stannum.mixin.tacz;
 import com.tacz.guns.client.resource.manager.SoundAssetsManager;
 import com.tacz.guns.client.resource.manager.SoundAssetsManager.SoundData;
 import io.github.stannummc.stannum.audio.GunSoundCache;
+import io.github.stannummc.stannum.audio.GunSoundWarmup;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -46,6 +47,7 @@ abstract class TacZSoundAssetsMixin {
         } else {
             stannum$sounds = null;
         }
+        GunSoundWarmup.publish(stannum$sounds);
     }
 
     @Inject(method = "getData(Lnet/minecraft/resources/ResourceLocation;)Lcom/tacz/guns/client/resource/manager/SoundAssetsManager$SoundData;",

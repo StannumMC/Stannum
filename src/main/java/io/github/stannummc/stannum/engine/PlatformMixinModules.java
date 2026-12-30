@@ -327,6 +327,14 @@ final class PlatformMixinModules {
                                 && p.hasField("net.minecraft.client.renderer.texture.TextureAtlas", "f_118265_",
                                 "Lnet/minecraft/resources/ResourceLocation;")
                                 && p.hasMethod("net.minecraft.client.renderer.texture.TextureAtlas", "m_118270_", "()V"))
+                .mixin("ArmorTexturePathMixin", List.of(clientProp, "stannum.armorTexturePath"), p -> {
+                    var layer = p.findClass("net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer");
+                    return layer != null && RenderTarget.method(layer, "getArmorResource",
+                            "(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;"
+                                    + "Lnet/minecraft/world/entity/EquipmentSlot;Ljava/lang/String;)"
+                                    + "Lnet/minecraft/resources/ResourceLocation;",
+                            "837b0b90f76bc82a7b436dd8205e694cbfde96bf8bdfbdc17ca854b18a02f70d") != null;
+                })
                 .mixin("ItemRendererBewlrCacheMixin",
                         List.of(clientProp, "stannum.cacheCustomItemRenderers"), p ->
                         p.hasMethod("net.minecraft.client.renderer.entity.ItemRenderer", "m_6213_",
@@ -386,6 +394,23 @@ final class PlatformMixinModules {
         return MixinModule.forMod("forge", "forge", "Minecraft Forge", "forge")
                 .aliasProperty("stannum.module.forge_capabilities")
                 .anchors("net.minecraftforge.common.capabilities.CapabilityDispatcher")
+                .mixin("ForgeLiteralTranslationsMixin", List.of("stannum.forgeLiteralTranslations",
+                        "stannum.module.enhanced_boss_bars", "stannum.mod.enhanced_boss_bars"), p ->
+                        p.findMod("enhanced_boss_bars") != null
+                                && BytecodeMatch.original(BytecodeMatch.method(
+                                p.findClass("com.nakuring.enhanced_boss_bars.CustomBarRenderer"), "onCustomGuiOverlay",
+                                "(Lnet/minecraftforge/client/event/CustomizeGuiOverlayEvent$BossEventProgress;)V"),
+                                "f918ce0ce0f225a1e8d2a6a6")
+                                && BytecodeMatch.original(BytecodeMatch.method(
+                                p.findClass("net.minecraftforge.internal.TextComponentMessageFormatHandler"), "handle",
+                                "(Lnet/minecraft/network/chat/contents/TranslatableContents;Ljava/util/function/Consumer;"
+                                        + "[Ljava/lang/Object;Ljava/lang/String;)I"), "3ab0f6ab18d1e2f072fe2447")
+                                && BytecodeMatch.original(BytecodeMatch.method(p.findClass("net.minecraftforge.common.ForgeI18n"),
+                                "parseFormat", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;"),
+                                "a99e1a6e959eee8aba499018")
+                                && BytecodeMatch.original(BytecodeMatch.method(
+                                p.findClass("net.minecraft.network.chat.contents.TranslatableContents"),
+                                "m_237508_", "()Ljava/lang/String;"), "3d562a721e3a2923814b1987"))
                 .mixin("RegistryDenseAppendMixin", "stannum.forgeRegistryDenseAppend", p ->
                         p.methodCallsOnce("net.minecraftforge.registries.NamespacedWrapper", "onAdded",
                                 "(Lnet/minecraftforge/registries/RegistryManager;ILnet/minecraft/resources/ResourceKey;"
