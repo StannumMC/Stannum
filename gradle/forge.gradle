@@ -118,6 +118,7 @@ dependencies {
     forgeRuntime 'org.joml:joml:1.10.5'
     forgeRuntime 'org.lwjgl:lwjgl:3.3.1'
     forgeRuntime 'org.lwjgl:lwjgl-glfw:3.3.1'
+    forgeRuntime 'org.lwjgl:lwjgl-jemalloc:3.3.1'
     forgeRuntime 'it.unimi.dsi:fastutil:8.5.9'
     forgeRuntime 'io.netty:netty-transport:4.1.82.Final'
     forgeRuntime 'io.netty:netty-common:4.1.82.Final'

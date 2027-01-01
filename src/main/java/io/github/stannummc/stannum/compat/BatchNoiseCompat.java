@@ -883,24 +883,7 @@ public final class BatchNoiseCompat {
                 return false;
             }
             try {
-                DensityFunction[] coords = plan.uniqueCoords;
-                int coordCount = coords.length;
-                double[][] coordBufs = frame.exactSplineCoords(coordCount, n);
-                for (int c = 0; c < coordCount; c++) {
-                    coords[c].m_207362_(coordBufs[c], provider);
-                }
-                SplineCursor cursor = frame.splineCursor;
-                cursor.coordValues = coordBufs;
-                try {
-                    CubicSpline<SplineCursor, ToFloatFunction<SplineCursor>> compiled = plan.compiled;
-                    for (int i = 0; i < n; i++) {
-                        cursor.index = i;
-                        array[i] = compiled.m_183321_(cursor);
-                    }
-                } finally {
-                    cursor.coordValues = null;
-                }
-                return true;
+                return plan.fill(frame, provider, array, n);
             } finally {
                 releaseFrame();
             }
@@ -1275,22 +1258,8 @@ public final class BatchNoiseCompat {
         try {
             Quart3DGridContextProvider sliceProvider = sliceFrame.quartSliceProvider;
             sliceProvider.reset(q3d.firstBlockX, 0, q3d.firstBlockZ, q3d.step, q3d.nx, 1, q3d.nz);
-            DensityFunction[] coords = plan.uniqueCoords;
-            int coordCount = coords.length;
-            double[][] coordBufs = sliceFrame.exactSplineCoords(coordCount, sliceLen);
-            for (int c = 0; c < coordCount; c++) {
-                coords[c].m_207362_(coordBufs[c], sliceProvider);
-            }
-            SplineCursor cursor = sliceFrame.splineCursor;
-            cursor.coordValues = coordBufs;
-            try {
-                CubicSpline<SplineCursor, ToFloatFunction<SplineCursor>> compiled = plan.compiled;
-                for (int i = 0; i < sliceLen; i++) {
-                    cursor.index = i;
-                    array[i] = compiled.m_183321_(cursor);
-                }
-            } finally {
-                cursor.coordValues = null;
+            if (!plan.fill(sliceFrame, sliceProvider, array, sliceLen)) {
+                return false;
             }
             broadcastSliceInPlace(array, sliceLen, q3d.ny);
             return true;
@@ -2313,15 +2282,7 @@ public final class BatchNoiseCompat {
         if (compiled == null || unique.isEmpty() || unique.size() > MAX_SPLINE_UNIQUE_COORDS) {
             return null;
         }
-        DensityFunction[] coords = unique.toArray(new DensityFunction[0]);
-        boolean allYIndep = true;
-        for (int i = 0; i < coords.length; i++) {
-            if (!isYIndependent(coords[i], 1)) {
-                allYIndep = false;
-                break;
-            }
-        }
-        return new PrecomputedSplinePlan(coords, compiled, allYIndep);
+        return new PrecomputedSplinePlan(unique, compiled);
     }
 
     private static CubicSpline<SplineCursor, ToFloatFunction<SplineCursor>> compileSplineNode(
@@ -2574,7 +2535,9 @@ public final class BatchNoiseCompat {
         final boolean isConstant;
         final boolean allYIndependent;
         final double constantValue;
-        final DensityFunction[] uniqueCoords;
+        // A coordinate can be a NoiseChunk inner class. Holding it here would keep the
+        // chunk's wrapped functions (including the weak spline key) reachable.
+        final WeakReference<DensityFunction>[] uniqueCoords;
         final CubicSpline<SplineCursor, ToFloatFunction<SplineCursor>> compiled;
 
         private PrecomputedSplinePlan() {
@@ -2595,15 +2558,49 @@ public final class BatchNoiseCompat {
             this.compiled = null;
         }
 
-        PrecomputedSplinePlan(DensityFunction[] uniqueCoords,
-                              CubicSpline<SplineCursor, ToFloatFunction<SplineCursor>> compiled,
-                              boolean allYIndependent) {
+        @SuppressWarnings("unchecked")
+        PrecomputedSplinePlan(List<DensityFunction> coords,
+                              CubicSpline<SplineCursor, ToFloatFunction<SplineCursor>> compiled) {
             this.valid = true;
             this.isConstant = false;
-            this.allYIndependent = allYIndependent;
             this.constantValue = 0.0D;
-            this.uniqueCoords = uniqueCoords;
             this.compiled = compiled;
+            this.uniqueCoords = (WeakReference<DensityFunction>[]) new WeakReference<?>[coords.size()];
+            boolean independent = true;
+            for (int i = 0; i < coords.size(); i++) {
+                DensityFunction coord = coords.get(i);
+                uniqueCoords[i] = new WeakReference<>(coord);
+                independent = independent && isYIndependent(coord, 1);
+            }
+            this.allYIndependent = independent;
+        }
+
+        boolean fill(ScratchFrame frame, DensityFunction.ContextProvider provider, double[] array, int n) {
+            DensityFunction[] inputs = frame.splineInputs;
+            int count = uniqueCoords.length;
+            try {
+                // Pin every input before touching the provider so a miss can use vanilla safely.
+                for (int i = 0; i < count; i++) {
+                    inputs[i] = uniqueCoords[i].get();
+                    if (inputs[i] == null) {
+                        return false;
+                    }
+                }
+                double[][] values = frame.exactSplineCoords(count, n);
+                for (int i = 0; i < count; i++) {
+                    inputs[i].m_207362_(values[i], provider);
+                }
+                SplineCursor cursor = frame.splineCursor;
+                cursor.coordValues = values;
+                for (int i = 0; i < n; i++) {
+                    cursor.index = i;
+                    array[i] = compiled.m_183321_(cursor);
+                }
+                return true;
+            } finally {
+                Arrays.fill(inputs, 0, count, null);
+                frame.splineCursor.coordValues = null;
+            }
         }
     }
 
@@ -2665,6 +2662,7 @@ public final class BatchNoiseCompat {
         double[] exactAux;
         double[] exactSub;
         double[][] splineCoords;
+        final DensityFunction[] splineInputs = new DensityFunction[MAX_SPLINE_UNIQUE_COORDS];
         final FlatGridContextProvider flatProvider = new FlatGridContextProvider();
         final Quart3DGridContextProvider quartSliceProvider = new Quart3DGridContextProvider();
         final IndexedContextProvider indexedProvider = new IndexedContextProvider();

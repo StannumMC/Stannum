@@ -25,6 +25,8 @@ final class CreatureMixinModules {
 
         return MixinModule.forMod("citadel", "citadel", "Citadel", "citadel")
                 .anchors(proxy, advBox, tabula)
+                .patch("CitadelServerCacheMixin", "stannum.citadelReleaseServer",
+                        ServerCachePatcher.CITADEL::matches, ServerCachePatcher.CITADEL::patch)
                 .mixin("CitadelWorldOpenMixin", p ->
                         p.methodCalls(proxy, "onOpenGui",
                                 "(Lnet/minecraftforge/client/event/ScreenEvent$Opening;)V",
@@ -221,6 +223,10 @@ final class CreatureMixinModules {
         return MixinModule.forMod("alexsmobs", "alexsmobs", "Alex's Mobs", "alexsmobs")
                 .aliasProperty("stannum.module.mod_compat")
                 .anchors(crow, cropGoal)
+                .patch("AlexsMobsWorldCacheMixin", "stannum.alexsMobsReleaseWorld",
+                        ServerCachePatcher.WORLD::matches, ServerCachePatcher.WORLD::patch)
+                .patch("AlexsMobsSpawnerCacheMixin", "stannum.alexsMobsReleaseSpawners",
+                        ServerCachePatcher.WHALES::matches, ServerCachePatcher.WHALES::patch)
                 .mixin("AlexsMobsCrowCircleCropsMixin", "stannum.alexsMobsFastCrowAi", p ->
                         p.hasClass(cropGoal)
                                 && !p.hasMethod(cropGoal, "m_25626_", "()Z")

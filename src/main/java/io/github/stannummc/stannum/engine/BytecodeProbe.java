@@ -66,6 +66,12 @@ public final class BytecodeProbe {
         return new Stats(cache.size(), indexedBodies.get());
     }
 
+    void discardClassIndexes() {
+        // Keep negative lookups, including unreadable classes. Late patches can reload
+        // individual classes from the same source without retaining the whole scan.
+        cache.values().removeIf(lookup -> lookup.index != null);
+    }
+
     void clearDiagnostic() {
         diagnostic.remove();
     }

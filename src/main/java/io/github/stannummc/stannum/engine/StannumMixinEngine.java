@@ -307,6 +307,9 @@ public final class StannumMixinEngine implements IMixinConfigPlugin {
         long start = System.nanoTime();
         Evaluation result = evaluate(probe, System.getProperties(), dedicatedServer);
         BytecodeProbe.Stats stats = probe.stats();
+        if (Boolean.parseBoolean(System.getProperty("stannum.releaseProbeIndexes", "true"))) {
+            probe.discardClassIndexes();
+        }
         LOGGER.debug("Mixin probe: {} class lookups, {} method bodies indexed, {} ms",
                 stats.classReads(), stats.indexedMethodBodies(), (System.nanoTime() - start) / 1_000_000);
         latestEvaluation = result;

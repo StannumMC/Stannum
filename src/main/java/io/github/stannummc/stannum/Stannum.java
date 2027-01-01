@@ -2,12 +2,15 @@ package io.github.stannummc.stannum;
 
 import io.github.stannummc.stannum.client.BlockOutlineWarmup;
 import io.github.stannummc.stannum.client.CompassHudPass;
+import io.github.stannummc.stannum.client.NativeMemoryTrim;
 import io.github.stannummc.stannum.client.OptimizationWarningChat;
 import io.github.stannummc.stannum.client.PerformanceModeScreen;
 import io.github.stannummc.stannum.client.RenderWarmup;
 import io.github.stannummc.stannum.compat.CataclysmCompat;
 import io.github.stannummc.stannum.compat.MineTreasureCleanup;
+import io.github.stannummc.stannum.compat.StoppedServerCaches;
 import io.github.stannummc.stannum.compat.goety.GoetyLifecycleBridge;
+import io.github.stannummc.stannum.compat.superbwarfare.SuperbWarfareCompat;
 import io.github.stannummc.stannum.compat.superbwarfare.SuperbWarfareEntityIndex;
 import io.github.stannummc.stannum.config.PerformanceSettings.Profile;
 import io.github.stannummc.stannum.config.PerformanceSettings;
@@ -32,6 +35,13 @@ public final class Stannum {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             BlockOutlineWarmup.register();
             RenderWarmup.register(engine);
+            if (engine.containsMixin("CitadelServerCacheMixin") || engine.containsMixin("AlexsMobsWorldCacheMixin")
+                    || engine.containsMixin("AlexsMobsSpawnerCacheMixin")) {
+                MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, StoppedServerCaches::onStopped);
+            }
+            if (Boolean.parseBoolean(System.getProperty("stannum.trimNativeMemory", "true"))) {
+                MinecraftForge.EVENT_BUS.addListener(NativeMemoryTrim::onLogin);
+            }
             OptimizationWarningChat.register();
             Profile profile = PerformanceSettings.active();
             if (engine.containsMixin("ExplorersCompassHudMixin") || engine.containsMixin("NaturesCompassHudMixin")) {
@@ -40,6 +50,9 @@ public final class Stannum {
             }
             if (engine.containsMixin("SuperbWarfareEntityTrackerMixin")) {
                 MinecraftForge.EVENT_BUS.addListener(SuperbWarfareEntityIndex::onLevelUnload);
+            }
+            if (engine.containsMixin("SuperbWarfareGeoVehicleRendererMixin")) {
+                MinecraftForge.EVENT_BUS.addListener(SuperbWarfareCompat::onLevelUnload);
             }
             if (engine.containsMixin("CataclysmScreenShakeTrackerMixin")
                     || engine.containsMixin("CataclysmVoidRuneMixin")) {

@@ -23,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.level.LevelEvent;
 import org.joml.Intersectiond;
 import org.joml.Quaterniond;
 import org.joml.Vector2d;
@@ -254,6 +255,13 @@ public final class SuperbWarfareCompat {
             return DUMMY_BONE_NAMES[seatIdx][weaponIdx][slotIdx];
         }
         return "dummy_" + seatIdx + "_" + weaponIdx + "_" + (slotIdx + 1);
+    }
+
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        // Each cached projectile holds its level, so weak keys alone cannot drop the pool.
+        if (event.getLevel() instanceof Level level && level.f_46443_) {
+            DUMMY_PROJECTILES.remove(level);
+        }
     }
 
     public static Entity getOrCreateDummyProjectile(Level level, String projectileTypeId) {
